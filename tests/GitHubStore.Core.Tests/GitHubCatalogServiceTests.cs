@@ -188,6 +188,43 @@ public sealed class GitHubCatalogServiceTests
     }
 
     [Fact]
+    public async Task Preview_PrimaryRateLimitCarriesResetTime()
+    {
+        using var directory = new TempDirectory();
+        var handler = new StubHttpHandler(_ =>
+        {
+            var response = StubHttpHandler.Status(HttpStatusCode.Forbidden);
+            response.Headers.Add("X-RateLimit-Remaining", "0");
+            response.Headers.Add("X-RateLimit-Reset", "1893456000"); // 2030-01-01T00:00:00Z
+            return response;
+        });
+        var service = new GitHubCatalogService(Client(handler), directory.DirectoryPath);
+
+        var exception = await Assert.ThrowsAsync<RepositoryCatalogException>(() => service.PreviewAsync(ToolBoxRepository));
+
+        Assert.Equal("rate_limited", exception.Code);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1893456000), exception.ResetAt);
+    }
+
+    [Fact]
+    public async Task Preview_SecondaryRateLimitCarriesRetryAfterSeconds()
+    {
+        using var directory = new TempDirectory();
+        var handler = new StubHttpHandler(_ =>
+        {
+            var response = StubHttpHandler.Status(HttpStatusCode.TooManyRequests);
+            response.Headers.Add("Retry-After", "7");
+            return response;
+        });
+        var service = new GitHubCatalogService(Client(handler), directory.DirectoryPath);
+
+        var exception = await Assert.ThrowsAsync<RepositoryCatalogException>(() => service.PreviewAsync(ToolBoxRepository));
+
+        Assert.Equal("rate_limited_retry", exception.Code);
+        Assert.Equal(7, exception.RetryAfterSeconds);
+    }
+
+    [Fact]
     public async Task Preview_MapsNonJsonBodyToInvalidResponse()
     {
         using var directory = new TempDirectory();

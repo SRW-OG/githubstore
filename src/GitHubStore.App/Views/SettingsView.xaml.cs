@@ -409,6 +409,29 @@ public sealed partial class SettingsView : UserControl, IDisposable
         }
     }
 
+    /// <summary>与 AI 密���一样，PasswordBox 不能双向绑定，输入同步到 ViewModel 再统一提交。</summary>
+    private void OnGitHubTokenChanged(object sender, RoutedEventArgs args)
+    {
+        if (_suppressSelection || ViewModel is not { } viewModel) return;
+        viewModel.GitHubToken = GitHubTokenBox.Password;
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML event handler catches failures.")]
+    private async void OnApplyGitHubTokenClick(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel) return;
+            await viewModel.ApplyGitHubTokenAsync();
+            SyncSelectorsFromViewModel(viewModel);
+        }
+        catch
+        {
+            // Do not log an unexpected exception that might include a credential.
+            ViewModel?.ReportFailure();
+        }
+    }
+
     private void OnProxyPasswordChanged(object sender, RoutedEventArgs args)
     {
         if (_suppressSelection || ViewModel is not { } viewModel) return;
@@ -436,6 +459,7 @@ public sealed partial class SettingsView : UserControl, IDisposable
             };
             if (ProxyKindSelector.SelectedIndex != proxyIndex) ProxyKindSelector.SelectedIndex = proxyIndex;
             if (AiApiKeyBox.Password != viewModel.AiApiKey) AiApiKeyBox.Password = viewModel.AiApiKey;
+            if (GitHubTokenBox.Password != viewModel.GitHubToken) GitHubTokenBox.Password = viewModel.GitHubToken;
             if (ProxyPasswordBox.Password != viewModel.ProxyPassword) ProxyPasswordBox.Password = viewModel.ProxyPassword;
         }
         finally

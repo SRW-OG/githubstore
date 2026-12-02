@@ -12,7 +12,7 @@ public sealed partial class GitHubCatalogService
         var address = RepositoryAddress.Parse(repository);
         await InitializeAsync(ct).ConfigureAwait(false);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try { return await FetchAsync(address, new CategoryId("system"), ct, policy, false).ConfigureAwait(false); }
+        try { return await FetchAsync(address, new CategoryId("system"), ct, policy, false, forceRefresh: true).ConfigureAwait(false); }
         finally { _gate.Release(); }
     }
 
@@ -40,7 +40,7 @@ public sealed partial class GitHubCatalogService
         try
         {
             if (_entries.Any(e => RepositoryKey(e.App) == address.Key)) throw new RepositoryCatalogException("duplicate_repository");
-            detail = await FetchAsync(address, selectedCategory, ct, policy, false).ConfigureAwait(false);
+            detail = await FetchAsync(address, selectedCategory, ct, policy, false, forceRefresh: true).ConfigureAwait(false);
             if (_entries.Any(e => RepositoryKey(e.App) == RepositoryKey(detail.App))) throw new RepositoryCatalogException("duplicate_repository");
             var architecture = RuntimeInformation.OSArchitecture switch
             {

@@ -32,7 +32,8 @@ public sealed partial class AddRepositoryDialog : ContentDialog
         catch (Exception ex)
         {
             args.Cancel = true;
-            _viewModel.ErrorMessage = $"{_viewModel.Text["AddFailed"]}：{ex.Message}";
+            // 与主列表同一套错误映射，避免把内部错误码或异常原文直接显示给用户。
+            _viewModel.ErrorMessage = _viewModel.FormatFailure(ex);
         }
         finally { deferral.Complete(); }
     }

@@ -73,6 +73,13 @@ public sealed record AppPreferences
     [JsonIgnore]
     public string? AiApiKey { get; init; }
 
+    /// <summary>
+    /// 可选的 GitHub 个人访问令牌（PAT）。配置后 GitHub API 以认证身份请求（5000 次/小时），
+    /// 留空则匿名请求（60 次/小时）。与 AI 密钥一样只在内存中出现，落盘时单独用 DPAPI 保护。
+    /// </summary>
+    [JsonIgnore]
+    public string? GitHubToken { get; init; }
+
     /// <summary>把偏好里的代理字段组合成下载层需要的设置。</summary>
     public ProxySettings ToProxySettings() => new()
     {

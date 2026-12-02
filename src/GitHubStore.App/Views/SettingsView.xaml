@@ -262,6 +262,22 @@
                                 AutomationProperties.AutomationId="SaveAiSettingsButton" />
                     </StackPanel>
                 </Border>
+                <!-- GitHub 令牌：提升 API 额度，缓解“API 额度不足”。 -->
+                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{Binding Text[SettingsGitHub]}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <TextBlock Text="{Binding Text[SettingsGitHubHint]}" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding GitHubTokenStatus}" FontWeight="SemiBold"
+                                   AutomationProperties.AutomationId="GitHubTokenStatusText" />
+                        <TextBlock Text="{Binding Text[SettingsGitHubToken]}" />
+                        <PasswordBox x:Name="GitHubTokenBox" IsEnabled="{Binding CanApply}" PasswordChanged="OnGitHubTokenChanged"
+                                     AutomationProperties.Name="{Binding Text[SettingsGitHubToken]}" AutomationProperties.AutomationId="GitHubTokenInput" />
+                        <Button Content="{Binding Text[SettingsSaveGitHubToken]}" IsEnabled="{Binding CanApply}" Click="OnApplyGitHubTokenClick"
+                                AutomationProperties.AutomationId="SaveGitHubTokenButton" />
+                    </StackPanel>
+                </Border>
                 <!-- 自更新：更新的是 GitHubStore 自己，不是目录里的应用。 -->
                 <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">

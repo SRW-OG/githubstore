@@ -157,7 +157,8 @@ public sealed class PreferencesService
                 {
                     var existing = JsonNode.Parse(await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false)) as JsonObject;
                     if (existing?.ContainsKey("protectedProxyPassword") == true
-                        || existing?.ContainsKey("protectedAiApiKey") == true || existing?.ContainsKey("aiApiKey") == true)
+                        || existing?.ContainsKey("protectedAiApiKey") == true || existing?.ContainsKey("aiApiKey") == true
+                        || existing?.ContainsKey("protectedGitHubToken") == true)
                         _ = ReadPreferences(existing.ToJsonString());
                     _hasInspectedStoredSecrets = true;
                 }
@@ -199,6 +200,20 @@ public sealed class PreferencesService
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     throw new CryptographicException("AI credentials could not be protected.");
+                }
+            }
+            if (!string.IsNullOrEmpty(normalized.GitHubToken))
+            {
+                try
+                {
+                    var protectedToken = _secretProtector.Protect(normalized.GitHubToken);
+                    if (string.IsNullOrEmpty(protectedToken))
+                        throw new CryptographicException("The protector returned an empty credential.");
+                    persisted["protectedGitHubToken"] = protectedToken;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    throw new CryptographicException("GitHub credentials could not be protected.");
                 }
             }
             var directory = Path.GetDirectoryName(_filePath)!;
@@ -296,9 +311,26 @@ public sealed class PreferencesService
                 throw new CryptographicException("AI credentials could not be decrypted.");
             }
         }
+        var hasProtectedToken = document.Remove("protectedGitHubToken", out var tokenNode);
+        string? gitHubToken = null;
+        if (hasProtectedToken)
+        {
+            try
+            {
+                if (tokenNode is not JsonValue tokenValue || !tokenValue.TryGetValue<string>(out var protectedToken)
+                    || string.IsNullOrEmpty(protectedToken))
+                    throw new CryptographicException("Invalid protected GitHub credential.");
+                gitHubToken = _secretProtector.Unprotect(protectedToken);
+                if (gitHubToken is null) throw new CryptographicException("Invalid decrypted GitHub credential.");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new CryptographicException("GitHub credentials could not be decrypted.");
+            }
+        }
         var loaded = document.Deserialize<AppPreferences>(JsonOptions)
             ?? throw new JsonException("Settings must be a JSON object.");
-        return Validate(loaded with { ProxyPassword = password, AiApiKey = apiKey });
+        return Validate(loaded with { ProxyPassword = password, AiApiKey = apiKey, GitHubToken = gitHubToken });
     }
 
     private static AppPreferences Validate(AppPreferences preferences)
@@ -348,6 +380,7 @@ public sealed class PreferencesService
             AiEndpoint = NormalizeAiEndpoint(preferences.AiEndpoint),
             AiModel = NormalizeAiModel(preferences.AiModel),
             AiApiKey = string.IsNullOrEmpty(preferences.AiApiKey) ? null : preferences.AiApiKey,
+            GitHubToken = NormalizeGitHubToken(preferences.GitHubToken),
             DownloadCacheDirectory = NormalizeOptionalPath(preferences.DownloadCacheDirectory, nameof(preferences.DownloadCacheDirectory)),
             InstallRootDirectory = NormalizeOptionalPath(preferences.InstallRootDirectory, nameof(preferences.InstallRootDirectory)),
             Aria2ExecutablePath = NormalizeExecutablePath(preferences.Aria2ExecutablePath),
@@ -398,6 +431,19 @@ public sealed class PreferencesService
         if (string.IsNullOrWhiteSpace(model) || model.Length > 200 || model.Any(char.IsControl))
             throw new ArgumentException("An AI model of at most 200 characters is required.", nameof(AppPreferences.AiModel));
         return model.Trim();
+    }
+
+    /// <summary>
+    /// GitHub PAT 允许留空（匿名模式）。非空时只允许可见 ASCII，最长 255 字符，
+    /// 去除首尾空白；携带空白或控制字符的值一律拒绝，避免把非法字符塞进 Authorization 头。
+    /// </summary>
+    public static string? NormalizeGitHubToken(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        var trimmed = token.Trim();
+        if (trimmed.Length > 255 || trimmed.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
+            throw new ArgumentException("A GitHub token must be at most 255 characters without whitespace or control characters.", nameof(AppPreferences.GitHubToken));
+        return trimmed;
     }
 
     private static string NormalizeProxyHost(string host)

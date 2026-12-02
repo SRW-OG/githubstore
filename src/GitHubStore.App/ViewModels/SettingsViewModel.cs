@@ -154,6 +154,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _aiModel = "gpt-4o-mini";
     [ObservableProperty] private string _aiApiKey = string.Empty;
 
+    // ── GitHub 访问令牌 ─────────────────────────────────────────
+    /// <summary>可选 GitHub PAT；空表示匿名（60/h），非空表示已认证（5000/h）。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GitHubTokenStatus))]
+    private string _gitHubToken = string.Empty;
+    /// <summary>按当前设置显示“匿名（60 次/小时）”或“已认证（5000 次/小时）”。</summary>
+    public string GitHubTokenStatus => string.IsNullOrEmpty(Preferences.Current.GitHubToken)
+        ? Text["SettingsGitHubStatusAnonymous"] : Text["SettingsGitHubStatusAuthenticated"];
+
     // ── 下载与网络 ──────────────────────────────────────────────
     /// <summary>首选下载引擎；内置组件不可用时报告错误，不自动切换引擎。</summary>
     [ObservableProperty] private DownloadEngine _downloadEngine = DownloadEngine.Http;
@@ -294,6 +303,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             AiApiKey = string.IsNullOrEmpty(AiApiKey) ? null : AiApiKey,
         }, RestoreAi, validateNetwork: false, ct);
 
+    /// <summary>GitHub Token 独立保存；留空表示匿名模式，会移除已保存的令牌。</summary>
+    public Task ApplyGitHubTokenAsync(CancellationToken ct = default) =>
+        ApplyCoreAsync(() => Preferences.Current with
+        {
+            GitHubToken = string.IsNullOrWhiteSpace(GitHubToken) ? null : GitHubToken.Trim(),
+        }, RestoreGitHubToken, validateNetwork: false, ct);
+
     private async Task ApplyCoreAsync(Func<AppPreferences> createPreferences, Action syncSavedFields,
         bool validateNetwork, CancellationToken ct)
     {
@@ -357,6 +373,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 nameof(AppPreferences.CatalogLibraryUrl) => "SettingsCatalogLibraryUrlInvalid",
                 nameof(AppPreferences.AiEndpoint) => "SettingsAiEndpointInvalid",
                 nameof(AppPreferences.AiModel) => "SettingsAiModelInvalid",
+                nameof(AppPreferences.GitHubToken) => "SettingsGitHubTokenInvalid",
                 nameof(AppPreferences.PowerShell7Path) => "SettingsPowerShellInvalid",
                 _ => "SettingsInvalidSelection",
             });
@@ -397,6 +414,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RestorePaths();
         RestoreNetwork();
         RestoreAi();
+        RestoreGitHubToken();
         RestoreCatalogLibrary();
         RestorePowerShell();
         Aria2ExecutablePath = Preferences.Current.Aria2ExecutablePath ?? string.Empty;
@@ -433,6 +451,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         AiEndpoint = Preferences.Current.AiEndpoint;
         AiModel = Preferences.Current.AiModel;
         AiApiKey = Preferences.Current.AiApiKey ?? string.Empty;
+    }
+
+    private void RestoreGitHubToken()
+    {
+        GitHubToken = Preferences.Current.GitHubToken ?? string.Empty;
+        OnPropertyChanged(nameof(GitHubTokenStatus));
     }
 
     private void RestoreNetwork()

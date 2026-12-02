@@ -146,7 +146,9 @@ public sealed class CatalogViewModelTests
         fake.Browse = (_, _) => Task.FromException<CatalogPage>(new InvalidOperationException("service failed"));
         await vm.LoadAsync();
         Assert.Equal(app, Assert.Single(vm.Apps));
-        Assert.Contains("service failed", vm.ErrorMessage);
+        // 未知异常不再把原始 Message 直接外泄，统一显示本地化的通用原因。
+        Assert.Contains(vm.Text["UnknownFailureReason"], vm.ErrorMessage);
+        Assert.DoesNotContain("service failed", vm.ErrorMessage);
         Assert.False(vm.IsBusy);
         Assert.False(vm.HasMore);
         fake.Browse = (_, _) => Task.FromResult(Page([], 0));
@@ -239,9 +241,12 @@ public sealed class CatalogViewModelTests
         using var vm = new CatalogViewModel(fake, fake);
         await vm.SelectAsync(App("missing"));
         Assert.Null(vm.SelectedDetail);
-        Assert.Contains("detail missing", vm.ErrorMessage);
+        // 未知异常统一映射为本地化的通用原因，原始异常消息不再直接显示。
+        Assert.Contains(vm.Text["UnknownFailureReason"], vm.ErrorMessage);
+        Assert.DoesNotContain("detail missing", vm.ErrorMessage);
         await vm.RefreshCommand.ExecuteAsync(null);
-        Assert.Contains("refresh failed", vm.ErrorMessage);
+        Assert.Contains(vm.Text["UnknownFailureReason"], vm.ErrorMessage);
+        Assert.DoesNotContain("refresh failed", vm.ErrorMessage);
         Assert.Empty(fake.BrowseCalls);
     }
 

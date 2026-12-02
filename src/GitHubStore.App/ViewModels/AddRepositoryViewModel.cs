@@ -58,6 +58,12 @@ public sealed partial class AddRepositoryViewModel : ObservableObject, IDisposab
         catch (AggregateException ex) { System.Diagnostics.Trace.WriteLine(ex); }
     }
     public LocalizationService Text { get; }
+
+    /// <summary>
+    /// 把异常统一格式化为“添加程序失败：…”。对话框与主列表共用同一套映射，
+    /// 避免把 exception.Message 原样显示（内部错误码不应出现在界面上）。
+    /// </summary>
+    public string FormatFailure(Exception exception) => _catalog.FormatError("AddFailed", exception);
     public ObservableCollection<Category> Categories { get; } = [];
     public ObservableCollection<WizardAssetChoice> Assets { get; } = [];
     public IReadOnlyList<WizardChannelChoice> Channels { get; private set; } = [];

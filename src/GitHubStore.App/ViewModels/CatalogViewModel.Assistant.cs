@@ -156,7 +156,8 @@ public sealed partial class CatalogViewModel
     private string AssistantFailureText(Exception exception)
     {
         if (exception is AiSummaryException { Code: "ai_not_configured" or "ai_auth_failed" or "rate_limited"
-            or "request_timeout" or "network_error" or "ai_incomplete" or "response_too_large" })
+            or "request_timeout" or "network_error" or "ai_incomplete" or "response_too_large"
+            or "ai_invalid_request" or "ai_invalid_response" })
             return AiFailureText(exception, true);
         return Text.IsEnglish ? "AI could not complete this request. Please retry."
             : "AI 未能完成本次请求，请重试。";

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GitHubStore.App.Services.Ai;
 using GitHubStore.App.Services.Localization;
 using GitHubStore.Core.Abstractions;
 using GitHubStore.Core.Catalog;
@@ -451,30 +452,52 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
 
     public string FormatError(string prefixKey, Exception exception)
     {
-        var reason = exception is RepositoryCatalogException repositoryError ? Text[repositoryError.Code switch
-        {
-            "invalid_repository" => "InvalidRepository",
-            "invalid_category" => "InvalidCategory",
-            "duplicate_repository" => "DuplicateRepository",
-            "repository_not_found" => "RepositoryNotFound",
-            "repository_not_public" => "RepositoryNotPublic",
-            "rate_limited" => "RateLimited",
-            "access_denied" => "AccessDenied",
-            "request_timeout" => "RequestTimeout",
-            "network_error" => "NetworkError",
-            "invalid_response" => "InvalidResponse",
-            "invalid_package_policy" => "InvalidPackagePolicy",
-            "cache_write_failed" => "CacheWriteFailed",
-            "cache_read_failed" => "CacheReadFailed",
-            "seed_unavailable" => "InvalidResponse",
-            _ => "ActionFailed"
-        }] : exception.Message;
+        // 先得到“原因”文案；未知异常一律用通用文案，绝不把 exception.Message 直接呈现给用户。
+        var reason = DescribeFailure(exception);
         // 前缀词条含 {0} 占位符，必须走格式化而不是字符串插值。
         var template = Text[prefixKey];
         return template.Contains("{0}", StringComparison.Ordinal)
             ? string.Format(CultureInfo.CurrentCulture, template, reason)
             : $"{template}：{reason}";
     }
+
+    /// <summary>
+    /// 把异常翻译成一句可读原因。目录类错误按稳定码映射；限流区分“额度用尽（含重置时刻）”
+    /// 与“请求过快（含等待秒数）”；AI 错误映射常用码；其余一律通用文案。
+    /// </summary>
+    private string DescribeFailure(Exception exception) => exception switch
+    {
+        RepositoryCatalogException repositoryError => repositoryError.Code switch
+        {
+            "invalid_repository" => Text["InvalidRepository"],
+            "invalid_category" => Text["InvalidCategory"],
+            "duplicate_repository" => Text["DuplicateRepository"],
+            "repository_not_found" => Text["RepositoryNotFound"],
+            "repository_not_public" => Text["RepositoryNotPublic"],
+            "rate_limited" => repositoryError.ResetAt is { } resetAt
+                ? string.Format(CultureInfo.CurrentCulture, Text["RateLimitedReset"],
+                    resetAt.ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture))
+                : Text["RateLimited"],
+            "rate_limited_retry" => string.Format(CultureInfo.CurrentCulture, Text["RateLimitedRetry"],
+                Math.Max(1, repositoryError.RetryAfterSeconds ?? 0)),
+            "access_denied" => Text["AccessDenied"],
+            "request_timeout" => Text["RequestTimeout"],
+            "network_error" => Text["NetworkError"],
+            "invalid_response" => Text["InvalidResponse"],
+            "invalid_package_policy" => Text["InvalidPackagePolicy"],
+            "invalid_asset_name" or "selected_asset_unavailable" or "invalid_description" => Text["WizardSelectionChanged"],
+            "cache_write_failed" => Text["CacheWriteFailed"],
+            "cache_read_failed" => Text["CacheReadFailed"],
+            "seed_unavailable" => Text["InvalidResponse"],
+            _ => Text["UnknownFailureReason"]
+        },
+        AiSummaryException { Code: "ai_not_configured" } => Text["AiNotConfigured"],
+        AiSummaryException { Code: "ai_auth_failed" } => Text["AiAuthFailed"],
+        AiSummaryException { Code: "rate_limited" } => Text["RateLimited"],
+        AiSummaryException { Code: "request_timeout" } => Text["RequestTimeout"],
+        AiSummaryException { Code: "network_error" } => Text["NetworkError"],
+        _ => Text["UnknownFailureReason"]
+    };
 
     private static Uri RepositoryLink(CatalogApp app, bool releases) =>
         new($"https://github.com/{Uri.EscapeDataString(app.Owner)}/{Uri.EscapeDataString(app.Repo)}{(releases ? "/releases" : string.Empty)}");

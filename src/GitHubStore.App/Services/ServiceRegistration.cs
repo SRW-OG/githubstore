@@ -41,8 +41,11 @@ public static class ServiceRegistration
             return http;
         });
         // The curated catalog ships with the app; user cache and deletions still take precedence.
+        // 可选 GitHub Token 从当前设置读取：有值则以认证身份请求（5000/h），否则匿名（60/h）。
         services.AddSingleton(sp => new GitHubCatalogService(sp.GetRequiredService<HttpClient>(), DataDirectory,
-            includeCuratedSeed: true));
+            includeCuratedSeed: true,
+            tokenProvider: () => sp.GetRequiredService<PreferencesService>().Current.GitHubToken,
+            refreshThrottle: GitHubCatalogService.DefaultRefreshThrottle));
         services.AddSingleton<ICatalogService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<ICatalogLibrarySyncService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<ISearchService>(sp => sp.GetRequiredService<GitHubCatalogService>());
