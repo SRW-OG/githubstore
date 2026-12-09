@@ -369,7 +369,8 @@ public sealed class InstallationViewModelTests
         public Task<AppInstallResult> InstallAsync(AppInstallRequest request,
             IProgress<AppInstallProgress>? progress = null,
             Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null,
-            CancellationToken ct = default)
+            CancellationToken ct = default,
+            string? upgradeInstallId = null)
         {
             var call = new InstallCall(request, progress, chooseExecutable, ct);
             Calls.Add(call);

@@ -183,7 +183,7 @@ winget 从当前用户注册的 Windows App Installer 定位，必要时用 Wind
 
 GitHub 包的首次安装不覆盖已有目标；受支持绿色/便携安装已接通显式升级和上一版本回退，使用暂存、目录切换、回执更新与恢复日志，具体支持边界见 [安装说明](INSTALLATION.md#升级与回退绿色便携安装) 和 [优化实施记录](OPTIMIZATION-PROGRESS.md)。该能力不等于所有已安装应用均可自动更新：外部 EXE/MSI 升级、声明 PreservePaths 的保留式升级、目录迁移等仍有限制。外部安装器可忽略预填目录或提前返回，取消等待不等于回滚；GitHub 安装成功仍须核验目标入口，登记失败保留文件并提示残留。
 
-截至 2026-12-09，本次交付版本 v0.1.33 已完成 Release x64 应用与测试项目构建（0 警告、0 错误）、1,962 项完整回归（0 失败、0 跳过），以及客户端自包含发布 / Inno Setup 打包；测试报告为 [inprocess-Release-x64.json](../artifacts/test-results/inprocess-Release-x64.json)。本版修复安装器（EXE/MSI）应用内升级：确认更新时把库策略（含 `executableRelativePath`）传给安装流程并显示下载/安装状态；保留中文软件介绍、安装器应用内升级、GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复；本次为实际重跑构建与测试。
+截至 2026-12-09，本次交付版本 v0.1.34 已完成 Release x64 应用与测试项目构建（0 警告、0 错误）、1,962 项完整回归（0 失败、0 跳过），以及客户端自包含发布 / Inno Setup 打包；测试报告为 [inprocess-Release-x64.json](../artifacts/test-results/inprocess-Release-x64.json)。本版修复安装器（EXE/MSI）应用内升级被“目标目录/应用登记已存在”拦截的问题：升级允许覆盖已有安装并沿用原安装登记，安装后按 `executableRelativePath` 记录正确主程序；保留中文软件介绍、GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复；本次为实际重跑构建与测试。
 
 v0.1.31 自包含安装包已生成，大小与 SHA-256 见 [安装包状态](../packaging/README.md#当前产物状态2026-12-02)。自动化测试与发布输出不替代安装器安装/卸载全流程或逐款第三方安装验收；本节不宣称这些人工验收已完成。
 

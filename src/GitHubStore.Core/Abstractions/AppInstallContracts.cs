@@ -41,5 +41,6 @@ public interface IAppInstallService
     Task<AppInstallResult> InstallAsync(AppInstallRequest request,
         IProgress<AppInstallProgress>? progress = null,
         Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? upgradeInstallId = null);
 }

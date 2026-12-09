@@ -58,10 +58,10 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 按 [Windows 安装包说明](packaging/README.md) 准备 Inno Setup 6，再运行：
 
 ```powershell
-pwsh -File scripts\build-installer.ps1 -Version 0.1.32 -CompilerPath 'C:\Path\To\ISCC.exe'
+pwsh -File scripts\build-installer.ps1 -Version 0.1.34 -CompilerPath 'C:\Path\To\ISCC.exe'
 ```
 
-本次交付版本为 v0.1.32，已生成自包含 Release 安装包及 SHA256 文件，写入 `dist`；上述命令展示对应打包方式，已存在的同版本安装包不会被静默覆盖。后续打包应按实际发布计划递增版本号。本次发布产物、源码验证与远端发布的边界见下方“2026-12-09：中文软件介绍与安装器应用内升级（v0.1.32）”。
+本次交付版本为 v0.1.34，已生成自包含 Release 安装包及 SHA256 文件，写入 `dist`；上述命令展示对应打包方式，已存在的同版本安装包不会被静默覆盖。后续打包应按实际发布计划递增版本号。本次发布产物、源码验证与远端发布的边界见下方“2026-12-09：允许安装器升级覆盖已有安装（v0.1.34）”。
 
 默认客户端安装位置是 `%LOCALAPPDATA%\Programs\GitHubStore`，按当前用户安装，无需管理员权限。卸载客户端保留用户数据和通过客户端安装的软件。
 
@@ -128,6 +128,10 @@ EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>
 ## 2026-12-02：GitHub 访问令牌、元数据条件缓存与限流提示（v0.1.31）
 
 本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,961 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：设置新增可选 GitHub 访问令牌（DPAPI 保存，认证 5000/h，匿名 60/h）；GitHub `releases`/`tags` 元数据本地条件缓存（ETag/304，10 分钟新鲜期，写入 `github-api-cache.json`）；限流提示区分“额度用尽（含重置时刻）”与“请求过快（含 Retry-After 秒数）”；批量刷新按仓库串行限速并对次级限流退避重试；预览/添加绕过低额度缓存强制刷新；目录与添加对话框统一异常文案映射。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-02)。
+
+## 2026-12-09：允许安装器升级覆盖已有安装（v0.1.34）
+
+本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,962 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：`AppInstallService.InstallAsync` 新增 `upgradeInstallId`（放在 `ct` 之后，兼容既有调用）：安装器升级时允许覆盖已有目录/登记，并复用原安装 ID 原地更新登记，解决 `install_target_exists` / `install_already_installed` 拦截；`InstalledViewModel` 安装器升级分支传入 `program.SourceKeyPath`。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-09)。
 
 ## 2026-12-09：修复安装器应用内升级（v0.1.33）
 

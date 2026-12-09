@@ -146,7 +146,8 @@ public sealed class InstallationAiViewModelTests
         public int InstallCalls { get; private set; }
         public string GetTargetDirectory(CatalogApp app) => "C:/private-user/application";
         public Task<AppInstallResult> InstallAsync(AppInstallRequest request, IProgress<AppInstallProgress>? progress = null,
-            Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null, CancellationToken ct = default)
+            Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null, CancellationToken ct = default,
+            string? upgradeInstallId = null)
         {
             InstallCalls++;
             return Task.FromResult(Result);

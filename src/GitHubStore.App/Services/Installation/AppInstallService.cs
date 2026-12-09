@@ -63,7 +63,8 @@ public sealed class AppInstallService : IAppInstallService
     }
 
     public async Task<AppInstallResult> InstallAsync(AppInstallRequest request, IProgress<AppInstallProgress>? progress = null,
-        Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null, CancellationToken ct = default)
+        Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null, CancellationToken ct = default,
+        string? upgradeInstallId = null)
     {
         if (ct.IsCancellationRequested) return new(false, "install_cancelled");
         if (!await Gate.WaitAsync(0).ConfigureAwait(false)) return new(false, "install_busy");
@@ -106,8 +107,10 @@ public sealed class AppInstallService : IAppInstallService
                     || DefaultAssetSelectionPolicy.IsRecognizedPortable(asset, $"{app.Owner}/{app.Repo}"),
             };
             target = GetTargetDirectory(app);
-            if (portable && Exists(target)) return Fail("install_target_exists");
-            if ((await _launcher.ListAsync(ct).ConfigureAwait(false)).Any(x => x.AppId == app.Id
+            // 安装器应用内升级：允许覆盖已有安装，并沿用原安装 ID，让登记原地更新而不是被判为重复。
+            var upgrade = !string.IsNullOrWhiteSpace(upgradeInstallId);
+            if (portable && Exists(target) && !upgrade) return Fail("install_target_exists");
+            if (!upgrade && (await _launcher.ListAsync(ct).ConfigureAwait(false)).Any(x => x.AppId == app.Id
                 || string.Equals(x.InstallDirectory, target, StringComparison.OrdinalIgnoreCase))) return Fail("install_already_installed");
             // System tar cannot prove entry types, link targets and expanded sizes before
             // writing files. Fail closed before touching the cache or starting a download.
@@ -253,7 +256,7 @@ public sealed class AppInstallService : IAppInstallService
             var now = DateTimeOffset.UtcNow;
             var receipt = new InstallRecord
             {
-                InstallId = Guid.NewGuid().ToString("N"), AppId = app.Id,
+                InstallId = upgrade ? upgradeInstallId! : Guid.NewGuid().ToString("N"), AppId = app.Id,
                 Source = new SourceBinding
                 {
                     SourceId = app.Id.SourceId, PackageId = app.Id.PackageId, SourceRevision = app.SourceRevision,

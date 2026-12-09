@@ -619,7 +619,8 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                 {
                     App = candidate.App, Release = candidate.Release, Asset = candidate.Asset,
                     PackagePolicy = candidate.PackagePolicy,
-                }, progress: null, chooseExecutable: null, ct: cancellation.Token);
+                }, progress: null, chooseExecutable: null, ct: cancellation.Token,
+                    upgradeInstallId: program.SourceKeyPath);
                 if (_disposed || cancellation.IsCancellationRequested) return false;
                 if (install.Succeeded)
                 {

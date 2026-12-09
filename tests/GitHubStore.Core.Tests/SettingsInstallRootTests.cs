@@ -86,7 +86,8 @@ public sealed class SettingsInstallRootTests
     {
         public string GetTargetDirectory(GitHubStore.Core.Abstractions.App app) => @"C:\githubapps\Fixture";
         public async Task<AppInstallResult> InstallAsync(AppInstallRequest request, IProgress<AppInstallProgress>? progress = null,
-            Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null, CancellationToken ct = default)
+            Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null, CancellationToken ct = default,
+            string? upgradeInstallId = null)
         {
             await Task.Delay(Timeout.Infinite, ct);
             return new(false);
