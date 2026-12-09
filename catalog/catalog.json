@@ -47820,7 +47820,7 @@
           }
         ],
         "installFormat": "Auto",
-        "executableRelativePath": null,
+        "executableRelativePath": "kiri-win.exe",
         "preservePaths": []
       },
       "descriptionOverride": null
