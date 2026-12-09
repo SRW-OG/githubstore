@@ -10,9 +10,13 @@
 
 ## 当前产物状态（2026-12-09）
 
-最新本地安装包为 **v0.1.32**：[GitHubStore-Setup-0.1.32-win-x64.exe](../dist/GitHubStore-Setup-0.1.32-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.32-win-x64.exe.sha256)。新增软件介绍中文优先展示与安装器（EXE/MSI）应用内升级；保留 GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复。大小 **50,629,073 字节**，文件版本 `0.1.32.0`，SHA-256 为 `270969f60ddaee63c81ed6ba6bab4d8c3b81f402e43cd965a8453d71adf22c13`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+最新本地安装包为 **v0.1.33**：[GitHubStore-Setup-0.1.33-win-x64.exe](../dist/GitHubStore-Setup-0.1.33-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.33-win-x64.exe.sha256)。修复安装器（EXE/MSI）应用内升级：确认更新时传入库策略（含 `executableRelativePath`）并显示下载/安装状态；保留中文软件介绍、安装器应用内升级、GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复。大小 **50,638,349 字节**，文件版本 `0.1.33.0`，SHA-256 为 `1ec707278f2e520854dd6405e96a1844ed30bce52ef17ebff2068570336ae8e2`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
 
-Release x64 应用与测试项目构建 0 警告、0 错误，完整回归 **1,961 项测试通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](../artifacts/test-results/inprocess-Release-x64.json)。自包含发布及 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
+Release x64 应用与测试项目构建 0 警告、0 错误，完整回归 **1,962 项测试通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](../artifacts/test-results/inprocess-Release-x64.json)。自包含发布及 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
+
+### 历史 v0.1.32 产物
+
+**v0.1.32**：[GitHubStore-Setup-0.1.32-win-x64.exe](../dist/GitHubStore-Setup-0.1.32-win-x64.exe)，新增中文软件介绍与安装器应用内升级；大小 **50,629,073 字节**，文件版本 `0.1.32.0`，SHA-256 为 `270969f60ddaee63c81ed6ba6bab4d8c3b81f402e43cd965a8453d71adf22c13`。
 
 ### 历史 v0.1.31 产物
 
@@ -43,12 +47,12 @@ Release x64 测试项目构建 0 警告、0 错误，完整回归 **1908 通过�
 先安装从 [Inno Setup 官网](https://jrsoftware.org/isdl.php) 下载的编译器，再在项目根目录运行：
 
 ```powershell
-.\scripts\build-installer.ps1 -Version 0.1.32 -CompilerPath 'C:\Path\To\ISCC.exe'
+.\scripts\build-installer.ps1 -Version 0.1.33 -CompilerPath 'C:\Path\To\ISCC.exe'
 ```
 
 上述命令展示本次 v0.1.32 产物的打包方式，该版本现已生成；再次打包应按实际发布计划设置新版本号，避免覆盖已有产物。脚本执行 Release 自包含发布，每次使用独立暂存目录，然后生成：
 
-- `dist\GitHubStore-Setup-0.1.32-win-x64.exe`
+- `dist\GitHubStore-Setup-0.1.33-win-x64.exe`
 - 对应的 `.exe.sha256` 校验文件
 - `dist\installer-build.json` 构建元数据
 

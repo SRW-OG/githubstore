@@ -82,6 +82,9 @@ public sealed record PortableUpgradeCandidate
     /// 而不是像绿色/便携包那样整目录替换。用于区分更新执行路径。
     /// </summary>
     public bool IsInstaller { get; init; }
+
+    /// <summary>库条目策略；安装器升级时传给安装流程，用于按 <c>executableRelativePath</c> 记录正确的主程序。</summary>
+    public PackagePolicy? PackagePolicy { get; init; }
 }
 
 /// <summary>
@@ -434,6 +437,7 @@ public sealed class PortableUpgradeService
                 InstalledVersion = receipt.Version.Raw, CandidateVersion = release.TagName, Relation = relation,
                 ExecutableRelativePath = detail.PackagePolicy?.ExecutableRelativePath,
                 PreservePaths = preserve,
+                PackagePolicy = detail.PackagePolicy,
             });
         }
         return new(null, PortableUpgradeErrorCodes.CandidateNotFound);
@@ -499,6 +503,7 @@ public sealed class PortableUpgradeService
                 InstalledVersion = receipt.Version.Raw, CandidateVersion = release.TagName, Relation = relation,
                 ExecutableRelativePath = detail.PackagePolicy?.ExecutableRelativePath,
                 PreservePaths = preserve,
+                PackagePolicy = detail.PackagePolicy,
             });
         }
         return new(null, PortableUpgradeErrorCodes.CandidateNotFound);
@@ -554,7 +559,7 @@ public sealed class PortableUpgradeService
             {
                 App = app, Release = release, Asset = asset,
                 InstalledVersion = receipt.Version.Raw, CandidateVersion = release.TagName,
-                Relation = relation, IsInstaller = true,
+                Relation = relation, IsInstaller = true, PackagePolicy = policy,
             });
         }
         return new(null, PortableUpgradeErrorCodes.CandidateNotFound);

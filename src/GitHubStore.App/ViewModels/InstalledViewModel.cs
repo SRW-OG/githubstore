@@ -614,9 +614,11 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                     ErrorMessage = Text["InstalledUpdateFailed"];
                     return false;
                 }
+                StatusMessage = Text["InstalledUpdateInstallerRunning"];
                 var install = await _appInstall.InstallAsync(new AppInstallRequest
                 {
                     App = candidate.App, Release = candidate.Release, Asset = candidate.Asset,
+                    PackagePolicy = candidate.PackagePolicy,
                 }, progress: null, chooseExecutable: null, ct: cancellation.Token);
                 if (_disposed || cancellation.IsCancellationRequested) return false;
                 if (install.Succeeded)

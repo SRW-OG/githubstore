@@ -407,6 +407,7 @@ public sealed class LocalizationService : INotifyPropertyChanged
             ["InstalledUpdateTitle"] = ("确认软件更新", "Confirm application update"),
             ["InstalledUpdateConfirm"] = ("应用：{0}\n当前版本：{1}", "Application: {0}\nInstalled version: {1}"),
             ["InstalledUpdateHint"] = ("核对候选版本和下载包后继续。绿色/便携安装将替换程序目录并保留上一版本；安装器（EXE/MSI）安装会下载并运行新的安装包，可能请求管理员授权。请先关闭程序并备份个人配置；未声明保留的数据不保证迁移。", "Review the candidate version and package before continuing. Portable installs replace the program directory and retain the previous version; installer (EXE/MSI) installs download and run the new installer and may request administrator approval. Close the application and back up personal configuration first; data migration is not guaranteed."),
+            ["InstalledUpdateInstallerRunning"] = ("正在下载并运行安装程序，请在安装向导中完成更新…", "Downloading and running the installer; complete the update in the installer wizard…"),
             ["InstalledUpdateAvailable"] = ("当前 {0}，候选 {1}。请核对下载包。", "Installed: {0}; candidate: {1}. Review the package."),
             ["InstalledUpdateDifferent"] = ("当前 {0}，候选 {1}；版本无法比较，不能确认候选更新。", "Installed: {0}; candidate: {1}. Versions cannot be compared; a newer version is not established."),
             ["InstalledUpdateCurrent"] = ("当前策略下没有可用的较新绿色安装包；这不表示所有上游版本都已检查。", "No newer supported portable package is available under the current policy; this does not mean every upstream release was checked."),

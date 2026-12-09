@@ -129,6 +129,10 @@ EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>
 
 本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,961 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：设置新增可选 GitHub 访问令牌（DPAPI 保存，认证 5000/h，匿名 60/h）；GitHub `releases`/`tags` 元数据本地条件缓存（ETag/304，10 分钟新鲜期，写入 `github-api-cache.json`）；限流提示区分“额度用尽（含重置时刻）”与“请求过快（含 Retry-After 秒数）”；批量刷新按仓库串行限速并对次级限流退避重试；预览/添加绕过低额度缓存强制刷新；目录与添加对话框统一异常文案映射。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-02)。
 
+## 2026-12-09：修复安装器应用内升级（v0.1.33）
+
+本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,962 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：安装器（EXE/MSI）应用内升级在确认更新时把库策略（含 `executableRelativePath`）传给 `AppInstallService`，安装器升级后按正确主程序登记，并显示“正在下载并运行安装程序”的状态；新增 1 项测试覆盖“非便携（MSI）安装可查到安装器候选”。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-09)。
+
 ## 2026-12-09：中文软件介绍与安装器应用内升级（v0.1.32）
 
 本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,961 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：软件卡片/详情优先展示中文策展说明；已安装页对安装器（EXE/MSI）安装显示最新版本并可应用内升级（`PortableUpgradeService.FindInstallerCandidateAsync` 挑选匹配架构的安装器资产，`InstalledViewModel` 经 `IAppInstallService` 下载并运行新安装包）；绿色/便携仍走整目录替换。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-09)。

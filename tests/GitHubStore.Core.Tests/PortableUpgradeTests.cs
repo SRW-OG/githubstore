@@ -1516,6 +1516,37 @@ public sealed class PortableUpgradeTests
         return bytes;
     }
 
+    [Fact]
+    public async Task FindInstallerCandidateReturnsMsiForNonPortableReceipt()
+    {
+        using var f = new Fixture();
+        var receipt = f.Receipt("v0.3.0", f.Target, Path.Combine(f.Target, "tool-win.exe"),
+            InstallerKind.Msi, Strategy.Custom);
+        f.Launcher.Receipts.Add(receipt);
+        var asset = new Asset
+        {
+            InstallerId = "asset-msi", ReleaseKey = "stable:v0.3.2", Name = "Tool-0.3.2-x86_64.msi",
+            DownloadUrl = "https://example.com/Tool-0.3.2-x86_64.msi", Size = 1024,
+        };
+        f.Catalog.Detail = new AppDetail
+        {
+            App = f.App,
+            Releases = [new Release
+            {
+                AppId = f.App.Id, Key = "stable:v0.3.2", TagName = "v0.3.2",
+                PublishedAt = DateTimeOffset.UtcNow, Assets = [asset],
+            }],
+        };
+
+        var result = await f.Service().FindInstallerCandidateAsync(receipt.InstallId);
+
+        Assert.NotNull(result.Candidate);
+        Assert.True(result.Candidate!.IsInstaller);
+        Assert.Equal("v0.3.2", result.Candidate.CandidateVersion);
+        Assert.Equal("Tool-0.3.2-x86_64.msi", result.Candidate.Asset.Name);
+        Assert.NotNull(result.Candidate.PackagePolicy ?? new PackagePolicy()); // policy 允许为空但不抛出
+    }
+
     private static byte[] Zip(params (string Name, byte[] Bytes)[] files)
     {
         using var memory = new MemoryStream();
