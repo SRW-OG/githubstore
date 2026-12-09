@@ -24,7 +24,8 @@ public sealed class CatalogCardTests
             Releases = [new() { AppId = app.Id, Key = "release", TagName = "v2.1" }],
         };
         using var card = new CatalogCardViewModel(detail);
-        Assert.Equal("Original introduction", card.Description);
+        // 中文界面：卡片描述优先展示中文策展说明（库描述本地化）。
+        Assert.Equal("用于图片编辑的开源工具。", card.Description);
         Assert.Contains("用于图片编辑的开源工具。", card.FeaturesText);
         Assert.Equal("https://github.com/owner/fixture", card.RepositoryText);
         Assert.Equal(12345, card.StarCount);
@@ -41,7 +42,7 @@ public sealed class CatalogCardTests
     {
         var app = App("fixture") with { Description = "Original introduction" };
         using var card = new CatalogCardViewModel(new() { App = app, Curation = Curation("中文说明") }, english: true);
-        Assert.NotEqual("Original introduction", card.Description);
+        Assert.Equal("Original introduction", card.Description);
         Assert.Equal("Original introduction", card.FeaturesText);
         Assert.Equal("No published release", card.LatestVersion);
         Assert.Equal("Unknown", card.UpdatedText);

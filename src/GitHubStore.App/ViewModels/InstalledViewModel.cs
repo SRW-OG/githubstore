@@ -65,6 +65,7 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
 {
     private readonly IInstalledProgramService _service;
     private readonly GitHubStore.App.Services.Installation.PortableUpgradeService? _upgrades;
+    private readonly IAppInstallService? _appInstall;
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _scanCancellation;
     private int _scanVersion;
@@ -81,11 +82,13 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
 
     public InstalledViewModel(IInstalledProgramService service, LocalizationService text,
         GitHubStore.App.Services.Ai.IAiAssistantService? aiAssistant = null,
-        GitHubStore.App.Services.Installation.PortableUpgradeService? upgrades = null)
+        GitHubStore.App.Services.Installation.PortableUpgradeService? upgrades = null,
+        IAppInstallService? appInstall = null)
     {
         _service = service;
         _aiAssistant = aiAssistant;
         _upgrades = upgrades;
+        _appInstall = appInstall;
         Text = text;
         Text.LanguageChanged += OnLanguageChanged;
     }
@@ -222,7 +225,13 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
             {
                 var rollback = await _upgrades.FindRollbackCandidateAsync(program.SourceKeyPath, ct);
                 item.SetRollbackAvailability(rollback.Candidate is not null);
-                item.SetCandidateResult(await _upgrades.FindCandidateAsync(program.SourceKeyPath, ct));
+                var candidateResult = await _upgrades.FindCandidateAsync(program.SourceKeyPath, ct);
+                // 绿色/便携安装走便携更新；安装器（EXE/MSI）安装允许用“运行新安装包”的方式更新。
+                if (candidateResult.Candidate is null
+                    && candidateResult.ErrorCode == GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.NotPortable
+                    && _appInstall is not null)
+                    candidateResult = await _upgrades.FindInstallerCandidateAsync(program.SourceKeyPath, ct);
+                item.SetCandidateResult(candidateResult);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception)
@@ -596,6 +605,28 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         {
             ErrorMessage = string.Empty;
             StatusMessage = Text["InstalledUpdateApplying"];
+            // 安装器（EXE/MSI）升级：下载并运行新的安装包（由安装流程处理 UAC 与完成判定），
+            // 不替换解包目录，也不写入绿色/便携类的回执。
+            if (candidate.IsInstaller)
+            {
+                if (_appInstall is null)
+                {
+                    ErrorMessage = Text["InstalledUpdateFailed"];
+                    return false;
+                }
+                var install = await _appInstall.InstallAsync(new AppInstallRequest
+                {
+                    App = candidate.App, Release = candidate.Release, Asset = candidate.Asset,
+                }, progress: null, chooseExecutable: null, ct: cancellation.Token);
+                if (_disposed || cancellation.IsCancellationRequested) return false;
+                if (install.Succeeded)
+                {
+                    StatusMessage = Text.Format("InstalledUpdateApplied", program.DisplayName, candidate.CandidateVersion);
+                    return true;
+                }
+                ErrorMessage = Text["InstalledUpdateFailed"];
+                return false;
+            }
             var result = await _upgrades.UpdateAsync(new GitHubStore.App.Services.Installation.PortableUpgradeRequest
             {
                 InstallId = program.SourceKeyPath, App = candidate.App, Release = candidate.Release,

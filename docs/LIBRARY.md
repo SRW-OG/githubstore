@@ -2,7 +2,7 @@
 
 [项目说明](../README.md) · [来源与许可核验](CURATION.md) · [安装说明](INSTALLATION.md) · [目录库维护](../catalog/README.md)
 
-当前随包快照共 **96** 款，数量与 [内置资源](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 对应。下表供按用途浏览；Windows 发行包证据不代表逐款安装或安全审计，来源和许可限制见 [核验说明](CURATION.md#来源与限制)。
+当前随包快照共 **123** 款，数量与 [内置资源](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 对应。下表供按用途浏览；Windows 发行包证据不代表逐款安装或安全审计，来源和许可限制见 [核验说明](CURATION.md#来源与限制)。
 
 | 分类 | 软件名称 | 作用 |
 |---|---|---|

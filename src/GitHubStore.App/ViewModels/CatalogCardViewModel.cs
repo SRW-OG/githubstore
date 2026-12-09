@@ -44,8 +44,10 @@ public sealed class CatalogCardViewModel : ObservableObject, IDisposable
             // Curated introductions and repository descriptions already contain actual functional facts.
             // Display each paragraph once rather than claim those facts are unavailable.
             var functionalDescription = curated.Length > 0 ? curated : original;
-            Description = original.Length > 0 && !string.Equals(original, functionalDescription, StringComparison.Ordinal)
-                ? original : detail.Summary?.OneLiner?.Trim() ?? string.Empty;
+            // 有中文策展说明时优先展示中文（库描述本地化），否则回退到仓库原文。
+            Description = curated.Length > 0 ? curated
+                : original.Length > 0 ? original
+                : detail.Summary?.OneLiner?.Trim() ?? string.Empty;
             if (Description.Length == 0 && functionalDescription.Length > 0)
             {
                 Description = $"{App.DisplayName} · {App.Owner}/{App.Repo}";

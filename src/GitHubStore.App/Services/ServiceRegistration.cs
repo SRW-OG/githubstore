@@ -137,7 +137,8 @@ public static class ServiceRegistration
         services.AddSingleton(sp => new InstalledViewModel(
             sp.GetRequiredService<IInstalledProgramService>(), sp.GetRequiredService<LocalizationService>(),
             sp.GetRequiredService<GitHubStore.App.Services.Ai.IAiAssistantService>(),
-            sp.GetRequiredService<GitHubStore.App.Services.Installation.PortableUpgradeService>()));
+            sp.GetRequiredService<GitHubStore.App.Services.Installation.PortableUpgradeService>(),
+            sp.GetRequiredService<IAppInstallService>()));
         services.AddTransient<AddRepositoryViewModel>();
         services.AddTransient<ShellViewModel>();
         services.AddTransient<MainPage>();

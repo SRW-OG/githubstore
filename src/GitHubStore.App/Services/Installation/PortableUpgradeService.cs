@@ -76,6 +76,12 @@ public sealed record PortableUpgradeCandidate
 
     public string? ExecutableRelativePath { get; init; }
     public IReadOnlyList<string> PreservePaths { get; init; } = [];
+
+    /// <summary>
+    /// true 表示这是“安装器升级”候选（EXE/MSI）：由安装流程运行新的安装包完成更新，
+    /// 而不是像绿色/便携包那样整目录替换。用于区分更新执行路径。
+    /// </summary>
+    public bool IsInstaller { get; init; }
 }
 
 /// <summary>
@@ -496,6 +502,77 @@ public sealed class PortableUpgradeService
             });
         }
         return new(null, PortableUpgradeErrorCodes.CandidateNotFound);
+    }
+
+    /// <summary>
+    /// 为“安装器类”（EXE/MSI）的商店安装查找最新可安装版本。与 <see cref="FindCandidateAsync"/>
+    /// 的区别：这里允许非便携安装，只挑选与当前架构匹配的安装器资产（.exe/.msi），
+    /// 由安装流程运行新安装包完成升级；不替换解包目录，也不核验文件所有权。
+    /// 只读目录，不联网、不猜版本。
+    /// </summary>
+    public async Task<PortableUpgradeCandidateResult> FindInstallerCandidateAsync(string installId, CancellationToken ct = default)
+    {
+        if (!ValidText(installId, 256)) return new(null, PortableUpgradeErrorCodes.InstallationNotFound);
+        if (_catalog is null) return new(null, PortableUpgradeErrorCodes.CatalogUnavailable);
+        InstallRecord? receipt;
+        try { receipt = await _launcher.GetAsync(installId, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return new(null, PortableUpgradeErrorCodes.ScanFailed); }
+        if (receipt is null) return new(null, PortableUpgradeErrorCodes.InstallationNotFound);
+        // 绿色/便携安装由便携更新路径处理；这里只负责安装器安装。
+        if (StoreOwnedInstallation.OwnsExtractedFiles(receipt)) return new(null, PortableUpgradeErrorCodes.NotPortable);
+        if (HasPendingRecovery(installId)) return new(null, PortableUpgradeErrorCodes.PendingJournal);
+
+        AppDetail detail;
+        try { detail = await _catalog.GetAppAsync(receipt.AppId, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return new(null, PortableUpgradeErrorCodes.CatalogUnavailable); }
+        if (detail?.App is not { } app || app.Id != receipt.AppId)
+            return new(null, PortableUpgradeErrorCodes.CatalogUnavailable);
+
+        var policy = detail.PackagePolicy;
+        PackagePolicyValidator.Validate(policy);
+        var releases = detail.Releases.Where(release => !release.Draft);
+        releases = policy?.ReleaseChannel switch
+        {
+            PackageReleaseChannel.Pinned => releases.Where(release => release.TagName == policy.PinnedTag),
+            PackageReleaseChannel.LatestPrerelease => releases.Where(release => release.Prerelease),
+            _ => releases.Where(release => !release.Prerelease),
+        };
+        releases = releases.OrderByDescending(release => release.PublishedAt)
+            .ThenBy(release => release.TagName, StringComparer.Ordinal);
+        var architecture = RuntimeInformation.OSArchitecture switch
+        { Architecture.Arm64 => Arch.Arm64, Architecture.X86 => Arch.X86, _ => Arch.Amd64 };
+        foreach (var release in releases)
+        {
+            ct.ThrowIfCancellationRequested();
+            var relation = VersionComparer.Relate(receipt.Version, release.TagName);
+            if (relation is VersionRelation.Older or VersionRelation.Same) continue;
+            var asset = SelectInstallerAsset(release, app, architecture, policy);
+            if (asset is null) continue;
+            return new(new PortableUpgradeCandidate
+            {
+                App = app, Release = release, Asset = asset,
+                InstalledVersion = receipt.Version.Raw, CandidateVersion = release.TagName,
+                Relation = relation, IsInstaller = true,
+            });
+        }
+        return new(null, PortableUpgradeErrorCodes.CandidateNotFound);
+    }
+
+    /// <summary>挑选与当前架构匹配的安装器资产（.exe/.msi/.msix）；不选便携压缩包。</summary>
+    private static Asset? SelectInstallerAsset(Release release, CatalogApp app, Arch architecture, PackagePolicy? policy)
+    {
+        var repository = $"{app.Owner}/{app.Repo}";
+        var installerPolicy = new PackagePolicy
+        {
+            ReleaseChannel = policy?.ReleaseChannel ?? PackageReleaseChannel.Stable,
+            PinnedTag = policy?.PinnedTag,
+            InstallFormat = PackageInstallFormat.Installer,
+            AssetRules = [],
+        };
+        var eligible = DefaultAssetSelectionPolicy.GetEligibleAssets(release.Assets, architecture, repository, installerPolicy);
+        return eligible.FirstOrDefault();
     }
 
     /// <summary>
