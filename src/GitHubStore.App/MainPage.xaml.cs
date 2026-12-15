@@ -17,6 +17,8 @@ public sealed partial class MainPage : Page, IDisposable
     // 重建分类项时 NavigationView 会自行选中新项，必须忽略这次非用户选择。
     private bool _suppressNavigationSelection;
 
+    public UIElement TitleBarElement => AppTitleBar;
+
     public MainPage(ShellViewModel viewModel, AddRepositoryViewModel addRepository, WindowsRuntimeInfo runtime,
         IManagedAppLauncher launcherRegistry)
     {
