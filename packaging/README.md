@@ -8,9 +8,15 @@
 卸载只删除客户端安装文件与快捷方式，保留 `%LOCALAPPDATA%\GitHubStore` 中的用户数据（`githubstore.db`、旧版迁移备份等）、
 下载缓存和用户通过客户端安装的软件。启动器手动入口、启动次数及历史自定义数据同属用户数据，卸载客户端不会清空；移除启动器入口与卸载客户端/第三方软件是不同操作。
 
-## 当前产物状态（2026-12-09）
+## 当前产物状态（2026-12-15）
 
-最新本地安装包为 **v0.1.34**：[GitHubStore-Setup-0.1.34-win-x64.exe](../dist/GitHubStore-Setup-0.1.34-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.34-win-x64.exe.sha256)。修复安装器（EXE/MSI）应用内升级被“目标目录/应用登记已存在”拦截：升级允许覆盖已有安装并沿用原安装登记，按 `executableRelativePath` 记录正确主程序；保留中文软件介绍、GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复。大小 **50,645,671 字节**，文件版本 `0.1.34.0`，SHA-256 为 `173991c4a06274679837c825cf945e582a87d423631bab709540bdc62138c5b1`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+最新本地安装包为 **v0.1.37**：[GitHubStore-Setup-0.1.37-win-x64.exe](../dist/GitHubStore-Setup-0.1.37-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.37-win-x64.exe.sha256)。在 v0.1.34 基础上完成 SQLite 统一存储与内置种子库、精简设置菜单、移除远端 `catalog.json` 同步、导航菜单栏主题色，并将客户端手动添加的 19 个仓库并入软件库（143 条）。大小 **51,868,400 字节**，文件版本 `0.1.37.0`，SHA-256 为 `b916e224dca0236b06e098bfb238e686f00fc8284be4285fe206d7dc60959cb5`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+
+Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误，同进程完整回归 **1,940 项测试通过、0 失败、0 跳过**，报告 [inprocess-tests-Debug-x64.json](../artifacts/test-results/inprocess-tests-Debug-x64.json)。Windows x64 自包含发布与 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
+
+### 历史 v0.1.34 产物（2026-12-09）
+
+**v0.1.34**：[GitHubStore-Setup-0.1.34-win-x64.exe](../dist/GitHubStore-Setup-0.1.34-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.34-win-x64.exe.sha256)。修复安装器（EXE/MSI）应用内升级被“目标目录/应用登记已存在”拦截：升级允许覆盖已有安装并沿用原安装登记，按 `executableRelativePath` 记录正确主程序；保留中文软件介绍、GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复。大小 **50,645,671 字节**，文件版本 `0.1.34.0`，SHA-256 为 `173991c4a06274679837c825cf945e582a87d423631bab709540bdc62138c5b1`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
 
 Release x64 应用与测试项目构建 0 警告、0 错误，完整回归 **1,962 项测试通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](../artifacts/test-results/inprocess-Release-x64.json)。自包含发布及 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
 
@@ -51,12 +57,12 @@ Release x64 测试项目构建 0 警告、0 错误，完整回归 **1908 通过�
 先安装从 [Inno Setup 官网](https://jrsoftware.org/isdl.php) 下载的编译器，再在项目根目录运行：
 
 ```powershell
-.\scripts\build-installer.ps1 -Version 0.1.34 -CompilerPath 'C:\Path\To\ISCC.exe'
+.\scripts\build-installer.ps1 -Version 0.1.37 -CompilerPath 'C:\Path\To\ISCC.exe'
 ```
 
-上述命令展示本次 v0.1.32 产物的打包方式，该版本现已生成；再次打包应按实际发布计划设置新版本号，避免覆盖已有产物。脚本执行 Release 自包含发布，每次使用独立暂存目录，然后生成：
+上述命令展示本次 v0.1.37 产物的打包方式，该版本现已生成；再次打包应按实际发布计划设置新版本号，避免覆盖已有产物。脚本执行 Release 自包含发布，每次使用独立暂存目录，然后生成：
 
-- `dist\GitHubStore-Setup-0.1.34-win-x64.exe`
+- `dist\GitHubStore-Setup-0.1.37-win-x64.exe`
 - 对应的 `.exe.sha256` 校验文件
 - `dist\installer-build.json` 构建元数据
 

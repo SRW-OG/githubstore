@@ -8,13 +8,14 @@
 
 原有 9 款软件保留；本轮按上述条件新增条目，历史候选记录保留用于追溯。
 
-入库条目：**124**；历史核验记录：**57**。生成时间：12/15/2026 10:18:00。
+入库条目：**143**；历史核验记录：**57**。生成时间：12/15/2026 12:52:22。
 
 ## 入库软件
 
 | 软件 | 仓库 | 分类 | 许可证 | 最近发行 | 推荐来源 |
 |---|---|---|---|---|---|
 | pi-agent-desktop | [abcwyc/pi-agent-desktop](https://github.com/abcwyc/pi-agent-desktop) | AI / LLM 工具 | MIT | v0.9.1 | GitHub 官方项目 |
+| opencode-rune | [anomalyco/opencode-rune](https://github.com/anomalyco/opencode-rune) | AI / LLM 工具 | MIT | v0.0.0-dev-583 | GitHub 官方项目 |
 | dsh-desktop | [anywhere-labs/dsh-desktop](https://github.com/anywhere-labs/dsh-desktop) | AI / LLM 工具 | MIT | v2.0.24-next | GitHub 官方项目 |
 | CodexPlusPlus | [BigPizzaV3/CodexPlusPlus](https://github.com/BigPizzaV3/CodexPlusPlus) | AI / LLM 工具 | AGPL-3.0 | v2.9.9 | GitHub 官方项目 |
 | oh-my-pi | [can1357/oh-my-pi](https://github.com/can1357/oh-my-pi) | AI / LLM 工具 | MIT | v19.4.9 | GitHub 官方项目 |
@@ -29,6 +30,7 @@
 | OpenMausBot | [milind-soni/OpenMausBot](https://github.com/milind-soni/OpenMausBot) | AI / LLM 工具 | Apache-2.0 | v0.1.199 | GitHub 官方项目 |
 | pi-gui | [minghinmatthewlam/pi-gui](https://github.com/minghinmatthewlam/pi-gui) | AI / LLM 工具 | MIT | v1.0.1 | GitHub 官方项目 |
 | Layerive | [newljs/Layerive](https://github.com/newljs/Layerive) | AI / LLM 工具 | LGPL-3.0 | v0.1.9 | GitHub 官方项目 |
+| Strata | [Niko1221/Strata](https://github.com/Niko1221/Strata) | AI / LLM 工具 | MIT | v0.2.30 | GitHub 官方项目 |
 | openchamber | [openchamber/openchamber](https://github.com/openchamber/openchamber) | AI / LLM 工具 | MIT | v2.9.1 | GitHub 官方项目 |
 | openwhispr | [OpenWhispr/openwhispr](https://github.com/OpenWhispr/openwhispr) | AI / LLM 工具 | MIT | v1.12.5 | GitHub 官方项目 |
 | t3code | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | AI / LLM 工具 | MIT | v0.1.15 | GitHub 官方项目 |
@@ -46,27 +48,36 @@
 | lapce | [lapce/lapce](https://github.com/lapce/lapce) | 开发工具 | Apache-2.0 | v0.4.6 | GitHub 官方项目 |
 | EasySpider | [NaiboWang/EasySpider](https://github.com/NaiboWang/EasySpider) | 开发工具 | AGPL-3.0 | v0.6.5 | GitHub 官方项目 |
 | notepad-plus-plus | [notepad-plus-plus/notepad-plus-plus](https://github.com/notepad-plus-plus/notepad-plus-plus) | 开发工具 | NOASSERTION | v8.9.9.1 | GitHub 官方项目 |
+| rscode | [rokartur/rscode](https://github.com/rokartur/rscode) | 开发工具 | Apache-2.0 | v1.150.0.1 | GitHub 官方项目 |
 | sidex | [Sidenai/sidex](https://github.com/Sidenai/sidex) | 开发工具 | MIT | v0.1.2 | GitHub 官方项目 |
 | dbx | [t8y2/dbx](https://github.com/t8y2/dbx) | 开发工具 | Apache-2.0 | v0.6.76 | GitHub 官方项目 |
 | escrcpy | [viarotel-org/escrcpy](https://github.com/viarotel-org/escrcpy) | 开发工具 | Apache-2.0 | v3.3.1 | GitHub 官方项目 |
+| zed-globalization | [x6nux-oss/zed-globalization](https://github.com/x6nux-oss/zed-globalization) | 开发工具 | MIT | v1.32.0 | GitHub 官方项目 |
 | rustgrid | [yisier/rustgrid](https://github.com/yisier/rustgrid) | 开发工具 | Apache-2.0 | v0.1.21 | GitHub 官方项目 |
 | zed | [zed-industries/zed](https://github.com/zed-industries/zed) | 开发工具 | NOASSERTION | v1.31.0 | GitHub 官方项目 |
 | doublecmd | [doublecmd/doublecmd](https://github.com/doublecmd/doublecmd) | 文件管理 | GPL-2.0 | v1.2.11 | GitHub 官方项目 |
+| Arke | [Koimsurai/Arke](https://github.com/Koimsurai/Arke) | 文件管理 | AGPL-3.0 | v0.12.3 | GitHub 官方项目 |
+| Eglantine | [Eglantine-Community/Eglantine](https://github.com/Eglantine-Community/Eglantine) | 游戏 | GPL-3.0 | v1.0.1 | GitHub 官方项目 |
 | ppsspp | [hrydgard/ppsspp](https://github.com/hrydgard/ppsspp) | 游戏 | NOASSERTION | v1.20.4 | GitHub 官方项目 |
 | RetroArch | [libretro/RetroArch](https://github.com/libretro/RetroArch) | 游戏 | GPL-3.0 | v1.22.2 | GitHub 官方项目 |
 | pcsx2 | [PCSX2/pcsx2](https://github.com/PCSX2/pcsx2) | 游戏 | GPL-3.0 | v2.8.2 | GitHub 官方项目 |
 | ImageGlass | [d2phap/ImageGlass](https://github.com/d2phap/ImageGlass) | 图形设计 | NOASSERTION | 10.0.6.906 | GitHub 官方项目 |
+| design-os-studio | [jangtrinh/design-os-studio](https://github.com/jangtrinh/design-os-studio) | 图形设计 | NOASSERTION | v0.7.17 | GitHub 官方项目 |
 | drawio-desktop | [jgraph/drawio-desktop](https://github.com/jgraph/drawio-desktop) | 图形设计 | GPL-3.0 | v32.8.0 | GitHub 官方项目 |
 | Captura | [MathewSachin/Captura](https://github.com/MathewSachin/Captura) | 图形设计 | MIT | v8.0.0 | GitHub 官方项目 |
+| snow-shot | [mg-chao/snow-shot](https://github.com/mg-chao/snow-shot) | 图形设计 | NOASSERTION | v1.8.5_snow-shot | GitHub 官方项目 |
 | ScreenToGif | [NickeManarin/ScreenToGif](https://github.com/NickeManarin/ScreenToGif) | 图形设计 | MS-PL | 2.43.2 | 小红书 |
 | photocraft | [storytold/photocraft](https://github.com/storytold/photocraft) | 图形设计 | Apache-2.0 | v0.24.4 | GitHub 官方项目 |
 | OpenChatCut | [0xsline/OpenChatCut](https://github.com/0xsline/OpenChatCut) | 媒体影音 | AGPL-3.0 | v0.2.17 | GitHub 官方项目 |
 | 48tools | [duan602728596/48tools](https://github.com/duan602728596/48tools) | 媒体影音 | GPL-3.0 | v4.19.4 | GitHub 官方项目 |
 | go-music-dl | [guohuiyuan/go-music-dl](https://github.com/guohuiyuan/go-music-dl) | 媒体影音 | AGPL-3.0 | v1.1.9 | GitHub 官方项目 |
 | Screenbox | [huynhsontung/Screenbox](https://github.com/huynhsontung/Screenbox) | 媒体影音 | GPL-3.0 | v0.25.1 | GitHub 官方项目 |
+| Concat | [jub0t/Concat](https://github.com/jub0t/Concat) | 媒体影音 | AGPL-3.0 | v0.2.13 | GitHub 官方项目 |
+| piko | [NihilDigit/piko](https://github.com/NihilDigit/piko) | 媒体影音 | AGPL-3.0 | v1.7.1 | GitHub 官方项目 |
 | obs-studio | [obsproject/obs-studio](https://github.com/obsproject/obs-studio) | 媒体影音 | GPL-2.0 | 33.0.3 | 知乎、B 站 |
 | YTSage | [oop7/YTSage](https://github.com/oop7/YTSage) | 媒体影音 | MIT | v5.7.8 | GitHub 官方项目 |
 | omniget | [OpenSelena/omniget](https://github.com/OpenSelena/omniget) | 媒体影音 | GPL-3.0 | v1.0.0 | GitHub 官方项目 |
+| sonora | [sonorahq/sonora](https://github.com/sonorahq/sonora) | 媒体影音 | GPL-3.0 | v0.53.0 | GitHub 官方项目 |
 | SPlayer-Next | [SPlayer-Dev/SPlayer-Next](https://github.com/SPlayer-Dev/SPlayer-Next) | 媒体影音 | AGPL-3.0 | v1.2.1 | GitHub 官方项目 |
 | spotube | [team-spotube/spotube](https://github.com/team-spotube/spotube) | 媒体影音 | AGPL-3.0 | v6.2.0 | GitHub 官方项目 |
 | Recordly | [webadderallorg/Recordly](https://github.com/webadderallorg/Recordly) | 媒体影音 | AGPL-3.0 | v1.4.0 | GitHub 官方项目 |
@@ -90,6 +101,7 @@
 | Pomodoist | [Kabanya/Pomodoist](https://github.com/Kabanya/Pomodoist) | 办公效率 | AGPL-3.0 | v1.1.20 | GitHub 官方项目 |
 | crossdesk | [kunkundi/crossdesk](https://github.com/kunkundi/crossdesk) | 办公效率 | GPL-3.0 | v1.7.9-1-20261209 | GitHub 官方项目 |
 | huiyi | [LingyiChen-AI/huiyi](https://github.com/LingyiChen-AI/huiyi) | 办公效率 | Apache-2.0 | v0.6.16 | GitHub 官方项目 |
+| vPaste-desktop | [Loxonl/vPaste-desktop](https://github.com/Loxonl/vPaste-desktop) | 办公效率 | GPL-3.0 | v2.0.1 | GitHub 官方项目 |
 | Moect | [mofan6/Moect](https://github.com/mofan6/Moect) | 办公效率 | GPL-3.0 | v1.4.0 | GitHub 官方项目 |
 | RENotepad | [nikkoxgonzales/RENotepad](https://github.com/nikkoxgonzales/RENotepad) | 办公效率 | MIT | v0.9.0 | GitHub 官方项目 |
 | obsidian-releases | [obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases) | 办公效率 | NOASSERTION | v1.15.1 | GitHub 官方项目 |
@@ -99,6 +111,7 @@
 | siyuan | [siyuan-note/siyuan](https://github.com/siyuan-note/siyuan) | 办公效率 | AGPL-3.0 | v3.8.12 | GitHub 官方项目 |
 | KillerPDF | [SteveTheKiller/KillerPDF](https://github.com/SteveTheKiller/KillerPDF) | 办公效率 | GPL-3.0 | v1.9.10 | GitHub 官方项目 |
 | Stirling-PDF | [Stirling-Tools/Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) | 办公效率 | NOASSERTION | v3.5.0 | GitHub 官方项目 |
+| pdfcraft | [storytold/pdfcraft](https://github.com/storytold/pdfcraft) | 办公效率 | Apache-2.0 | v0.23.2 | GitHub 官方项目 |
 | STranslate | [STranslate/STranslate](https://github.com/STranslate/STranslate) | 办公效率 | MIT | v2.0.12 | GitHub 官方项目 |
 | Trilium | [TriliumNext/Trilium](https://github.com/TriliumNext/Trilium) | 办公效率 | AGPL-3.0 | v0.108.0 | GitHub 官方项目 |
 | PDFPatcher | [wmjordan/PDFPatcher](https://github.com/wmjordan/PDFPatcher) | 办公效率 | NOASSERTION | v1.1 | GitHub 官方项目 |
@@ -113,6 +126,8 @@
 | VeraCrypt | [veracrypt/VeraCrypt](https://github.com/veracrypt/VeraCrypt) | 安全隐私 | NOASSERTION | VeraCrypt_1.26.31 | GitHub 官方项目 |
 | QtScrcpy | [barry-ran/QtScrcpy](https://github.com/barry-ran/QtScrcpy) | 系统工具 | Apache-2.0 | v4.2.1 | GitHub 官方项目 |
 | FluentCleaner | [builtbybel/FluentCleaner](https://github.com/builtbybel/FluentCleaner) | 系统工具 | MIT | 26.12.06 | GitHub 官方项目 |
+| PecoFence | [DayuanJiang/PecoFence](https://github.com/DayuanJiang/PecoFence) | 系统工具 | Apache-2.0 | v0.5.6 | GitHub 官方项目 |
+| AltairAppStore | [dcryptoniun/AltairAppStore](https://github.com/dcryptoniun/AltairAppStore) | 系统工具 | NOASSERTION | v0.5.4 | GitHub 官方项目 |
 | yogurt | [FrigadeHQ/yogurt](https://github.com/FrigadeHQ/yogurt) | 系统工具 | MIT | v0.3.115 | GitHub 官方项目 |
 | rustyfiles | [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) | 系统工具 | MIT | v1.1.5 | GitHub 官方项目 |
 | MangoDisk | [harry0703/MangoDisk](https://github.com/harry0703/MangoDisk) | 系统工具 | GPL-3.0 | v3.0.0 | GitHub 官方项目 |
@@ -128,12 +143,16 @@
 | winget-cli | [microsoft/winget-cli](https://github.com/microsoft/winget-cli) | 系统工具 | MIT | v1.30.320 | GitHub 官方项目 |
 | iloader | [nab138/iloader](https://github.com/nab138/iloader) | 系统工具 | MIT | v2.4.4 | GitHub 官方项目 |
 | rufus | [pbatard/rufus](https://github.com/pbatard/rufus) | 系统工具 | GPL-3.0 | v4.16 | 知乎 |
+| windhawk | [ramensoftware/windhawk](https://github.com/ramensoftware/windhawk) | 系统工具 | GPL-3.0 | v1.7.3 | GitHub 官方项目 |
+| Win11Debloat | [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) | 系统工具 | MIT | 2026.12.09 | GitHub 官方项目 |
 | Argus | [Ray-lea/Argus](https://github.com/Ray-lea/Argus) | 系统工具 | AGPL-3.0 | v0.8.0 | GitHub 官方项目 |
+| PixelPerch | [Rover1218/PixelPerch](https://github.com/Rover1218/PixelPerch) | 系统工具 | MIT | v1.2.8 | GitHub 官方项目 |
 | syncthing | [syncthing/syncthing](https://github.com/syncthing/syncthing) | 系统工具 | MPL-2.0 | v2.2.0 | GitHub 官方项目 |
 | DeskBox | [Tianyu199509/DeskBox](https://github.com/Tianyu199509/DeskBox) | 系统工具 | GPL-3.0 | v1.6.2 | GitHub 官方项目 |
 | systeminformer | [winsiderss/systeminformer](https://github.com/winsiderss/systeminformer) | 系统工具 | MIT | v4.0.26241.138 | GitHub 官方项目 |
 | Skykeep | [YashwanthKamireddi/Skykeep](https://github.com/YashwanthKamireddi/Skykeep) | 系统工具 | GPL-3.0 | v0.1.60 | GitHub 官方项目 |
 | WxCleaner | [yqxie1991/WxCleaner](https://github.com/yqxie1991/WxCleaner) | 系统工具 | MIT | v1.1.0 | GitHub 官方项目 |
+| luciddesk | [Yuch3nE/luciddesk](https://github.com/Yuch3nE/luciddesk) | 系统工具 | MIT | v0.28.9 | GitHub 官方项目 |
 | tabby | [Eugeny/tabby](https://github.com/Eugeny/tabby) | 终端与 Shell | MIT | v1.0.238 | GitHub 官方项目 |
 | opskat | [opskat/opskat](https://github.com/opskat/opskat) | 终端与 Shell | GPL-3.0 | v1.16.0 | GitHub 官方项目 |
 | shell-rs | [since2006/shell-rs](https://github.com/since2006/shell-rs) | 终端与 Shell | GPL-3.0 | v0.1.22 | GitHub 官方项目 |

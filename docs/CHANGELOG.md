@@ -2,17 +2,17 @@
 
 [项目说明](../README.md) · [架构与功能现状](ARCHITECTURE.md) · [安装说明](INSTALLATION.md) · [开发与验证](../DEVELOPMENT.md)
 
-本文记录截至 2026-12-15 的功能变化。最新已打包版本为 **v0.1.34**，当前主分支未发布改动新增了 SQLite 统一存储与内置种子库、NSIS 安装器目录预填、精简设置菜单及移除远端 `catalog.json` 同步；并保留 0.1.34–0.1.29 及更早版本的完整记录。0.1.21 仅生成过本地安装包，不单独补发；0.1.11–0.1.13 的本地阶段也保留为历史记录，其累计源码和程序已由 0.1.14 对外交付。
+本文记录截至 2026-12-15 的功能变化。最新已打包版本为 **v0.1.37**，该版本新增了 SQLite 统一存储与内置种子库、NSIS 安装器目录预填、精简设置菜单、移除远端 `catalog.json` 同步，以及将客户端手动添加的 19 个仓库并入软件库（143 条）；并保留 0.1.34–0.1.29 及更早版本的完整记录。0.1.21 仅生成过本地安装包，不单独补发；0.1.11–0.1.13 的本地阶段也保留为历史记录，其累计源码和程序已由 0.1.14 对外交付。
 
-## 未发布 — SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步（2026-12-15）
+## 0.1.37 — SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步（2026-12-15）
 
 - **SQLite 统一存储与种子库**：新增 `GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`，将应用设置、启动器安装回执/手动入口/自定义配置、软件目录、GitHub API 条件缓存、免配额版本探测（`GitHubVersionProbe`）、下载队列与 AI 缓存统一迁移至 `%LOCALAPPDATA%\GitHubStore\githubstore.db`（WAL 模式）；旧版 JSON 文件在首次启动时自动迁移并改名备份。安装包构建时由 `CuratedCatalog.seed.json` 生成内置种子库 `seed\githubstore.db`，新装用户开箱即用。
 - **彻底移除远端 `catalog.json` 同步**：删除 `catalog/catalog.json`、`catalog/README.md`、`ICatalogLibrarySyncService`、`GitHubCatalogService.LibrarySync.cs`、`SettingsViewModel.CatalogLibrary.cs` 与对应设置卡片；`PreferencesService` 读取旧设置时自动剔除遗留同步键以保持升级兼容，`catalog_state` 保留可空历史列兼容既有库文件。
 - **精简设置菜单**：移除开发者维护工具（配置检查、导出、版本与下载包规则编辑器）、未实现的 P2P 占位项、冗余的“保存外观 / 刷新占用 / 检查内置组件”按钮及过时的“当前行为”卡片；未启用自定义代理时自动折叠代理表单；合并自更新重复进度条，未下载校验通过前隐藏“启动安装程序”区域；按使用频率重排卡片顺序。
 - **NSIS 安装器预填目标目录**：EXE 安装包若已知为 NSIS 或在前 4 MiB 内检测到 `Nullsoft.NSIS.exehead` 标记，则以末尾原始参数 `/D=<确认框所示目录>` 启动交互向导；`/D=` 按 NSIS 要求不带引号（含空格路径同样），并在回执中记录实际安装器类型。未识别的 EXE 仍不猜测参数。实际安装位置仍以安装器结果和 Windows 登记核验后的目录为准。
-- **软件库 124 条**：内嵌精选库 `CuratedCatalog.seed.json` 更新至 124 条。
+- **软件库 143 条**：内嵌精选库 `CuratedCatalog.seed.json` 从 124 条补至 143 条，新增来自在用客户端手动添加的 19 个仓库。
 
-**验证：** Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误；同进程完整回归 **1,940 项测试通过、0 失败、0 跳过**。尚未重新打包新版本 EXE 安装包。
+**验证：** Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误；同进程完整回归 **1,940 项测试通过、0 失败、0 跳过**。Windows x64 自包含发布与 Inno Setup 安装包已生成 [GitHubStore-Setup-0.1.37-win-x64.exe](../dist/GitHubStore-Setup-0.1.37-win-x64.exe)（51,868,400 字节，文件版本 `0.1.37.0`，SHA-256 `b916e224dca0236b06e098bfb238e686f00fc8284be4285fe206d7dc60959cb5`）；尚未执行安装卸载全流程验收。
 
 ## 0.1.34 — 允许安装器升级覆盖已有安装（2026-12-09）
 

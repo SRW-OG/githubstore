@@ -47,7 +47,7 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 
 ## 软件目录库
 
-- [内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 是当前唯一的随包软件库源文件（124 条），编译期嵌入 `GitHubStore.Core`，作为离线兜底与种子输入。
+- [内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 是当前唯一的随包软件库源文件（143 条），编译期嵌入 `GitHubStore.Core`，作为离线兜底与种子输入。
 - 安装包构建时由 `tools/GitHubStore.SeedDb` 从 `CuratedCatalog.seed.json` 生成内置种子数据库 `seed\githubstore.db`；新装用户首次启动直接采用该库，无需联网拉取远端 `catalog.json`。
 - [策展数据](data/curation/selection.json) 与种子分片用于重建内置库，生成入口为 [build-curated-seed.ps1](scripts/build-curated-seed.ps1)。
 - 客户端已移除远端 `catalog.json` 在线同步逻辑；运行期目录缓存与手动添加仓库统一保存在 `githubstore.db` 的 `catalog_*` 表中。
@@ -57,10 +57,10 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 按 [Windows 安装包说明](packaging/README.md) 准备 Inno Setup 6，再运行：
 
 ```powershell
-pwsh -File scripts\build-installer.ps1 -Version 0.1.34 -CompilerPath 'C:\Path\To\ISCC.exe'
+pwsh -File scripts\build-installer.ps1 -Version 0.1.37 -CompilerPath 'C:\Path\To\ISCC.exe'
 ```
 
-本次交付版本为 v0.1.34，已生成自包含 Release 安装包及 SHA256 文件，写入 `dist`；上述命令展示对应打包方式，已存在的同版本安装包不会被静默覆盖。后续打包应按实际发布计划递增版本号。本次发布产物、源码验证与远端发布的边界见下方“2026-12-09：允许安装器升级覆盖已有安装（v0.1.34）”。
+本次交付版本为 v0.1.37，已生成自包含 Release 安装包及 SHA256 文件，写入 `dist`；上述命令展示对应打包方式，已存在的同版本安装包不会被静默覆盖。后续打包应按实际发布计划递增版本号。本次发布产物、源码验证与远端发布的边界见下方“2026-12-15：SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步（v0.1.37）”。
 
 默认客户端安装位置是 `%LOCALAPPDATA%\Programs\GitHubStore`，按当前用户安装，无需管理员权限。卸载客户端保留用户数据和通过客户端安装的软件。
 
@@ -128,14 +128,16 @@ EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>
 
 本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,961 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：设置新增可选 GitHub 访问令牌（DPAPI 保存，认证 5000/h，匿名 60/h）；GitHub `releases`/`tags` 元数据本地条件缓存（ETag/304，10 分钟新鲜期，写入 `github-api-cache.json`）；限流提示区分“额度用尽（含重置时刻）”与“请求过快（含 Retry-After 秒数）”；批量刷新按仓库串行限速并对次级限流退避重试；预览/添加绕过低额度缓存强制刷新；目录与添加对话框统一异常文案映射。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-02)。
 
-## 2026-12-15：SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步
+## 2026-12-15：SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步（v0.1.37）
 
 当前 `main` 分支已完成以下改动并通过本地验证：
 
 - **SQLite 统一存储**：新增 `GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`，将应用设置、启动器回执/手动入口/自定义配置、软件目录、API 缓存、免配额版本探测、下载队列与 AI 缓存统一迁移至 `%LOCALAPPDATA%\GitHubStore\githubstore.db`（WAL），首次启动自动迁移旧 JSON 并改名备份；打包脚本改为从 `CuratedCatalog.seed.json` 生成安装包内置种子库 `seed\githubstore.db`。
 - **精简设置菜单**：移除开发者专用的软件库检查/导出/规则编辑器、未实现的 P2P 占位、冗余的“保存外观 / 刷新占用 / 检查内置组件”按钮和过时的“当前行为”卡片；未启用代理时折叠代理详情表单；合并自更新重复进度条并重排设置卡片顺序。
 - **彻底移除远端 `catalog.json` 同步**：删除 `catalog/catalog.json`、`ICatalogLibrarySyncService`、`GitHubCatalogService.LibrarySync.cs`、`SettingsViewModel.CatalogLibrary.cs` 与对应设置卡片及测试；`PreferencesService` 读取旧设置时自动剔除遗留同步字段以保证向后兼容。
-- **本次验证**：执行 `pwsh -File scripts\verify.ps1 -InProcess`，全部 6 个项目（`Core`、`Persistence`、`Platform.Win32`、`App`、`SeedDb`、`Core.Tests`）Debug x64 构建 **0 警告、0 错误**；同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。尚未重新打包新版本 EXE 安装包。
+- **软件库 143 条**：从在用客户端 `catalog_state.manual_json` 中取 19 个用户手动添加的仓库，补充策展信息并追加到 `CuratedCatalog.seed.json`（124→143），同时写入 `data/curation/seed-part-local-2026-12-15.json`，重新生成 `docs/CURATION.md` 与 `docs/LIBRARY.md`。
+- **导航菜单栏主题色**：主界面 `NavigationView` 背景与菜单项状态色改用系统强调色（Accent 系）画刷，选中指示器、分组标题、分隔线与菜单按钮同步调整为 on-accent 配色。
+- **本次验证**：执行 `pwsh -File scripts\verify.ps1 -InProcess`，全部 6 个项目（`Core`、`Persistence`、`Platform.Win32`、`App`、`SeedDb`、`Core.Tests`）Debug x64 构建 **0 警告、0 错误**；同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。已生成 `dist\GitHubStore-Setup-0.1.37-win-x64.exe`（51,868,400 字节，文件版本 `0.1.37.0`，SHA-256 `b916e224dca0236b06e098bfb238e686f00fc8284be4285fe206d7dc60959cb5`）及 `.sha256`、`installer-build.json`；Windows x64 自包含发布与 Inno Setup 编译成功。尚未执行安装卸载全流程验收。
 
 ## 2026-12-09：允许安装器升级覆盖已有安装（v0.1.34）
 

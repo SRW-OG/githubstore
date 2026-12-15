@@ -38,7 +38,7 @@ Core 不引用 App、Persistence 或 Platform.Win32；Platform.Win32 当前也�
 
 | 能力 | 当前范围 |
 |---|---|
-| 软件目录 | 随包 124 个条目（内置种子数据库 `seed\githubstore.db` 与内嵌 `CuratedCatalog.seed.json`）；分类、排序与字符串搜索；排行榜/分类每页 10 条、排行榜在前 60 名快照内分页；支持手动添加公开 GitHub 仓库与本地刷新；已移除远端 `catalog.json` 同步 |
+| 软件目录 | 随包 143 个条目（内置种子数据库 `seed\githubstore.db` 与内嵌 `CuratedCatalog.seed.json`）；分类、排序与字符串搜索；排行榜/分类每页 10 条、排行榜在前 60 名快照内分页；支持手动添加公开 GitHub 仓库与本地刷新；已移除远端 `catalog.json` 同步 |
 | 导航与设置 | 设置固定在侧栏底部并与分类分隔；设置内容区最大宽度 900 DIP、水平居中；仅保留用户高频配置（外观与语言、目录与缓存、下载与代理按需展开、GitHub Token、AI 接口、PowerShell 7、应用自更新与关于），移除维护工具、P2P 占位与过时免责卡片；原生标题栏跟随实际深浅主题，高对比度回退系统配色 |
 | 软件卡片 | 展示仓库事实与按需加载的实际图片；点击打开中文 README，下载、安装与 AI 助手在详情中操作 |
 | 趋势首页 | Trendshift 每日榜和 Star History 每周新增 Star 独立获取；失败显示带原统计日期的缓存或随包快照 |
@@ -188,8 +188,8 @@ winget 从当前用户注册的 Windows App Installer 定位，必要时用 Wind
 
 GitHub 包的首次安装不覆盖已有目标；受支持绿色/便携安装已接通显式升级和上一版本回退，使用暂存、目录切换、回执更新与恢复日志，具体支持边界见 [安装说明](INSTALLATION.md#升级与回退绿色便携安装) 和 [优化实施记录](OPTIMIZATION-PROGRESS.md)。该能力不等于所有已安装应用均可自动更新：外部 EXE/MSI 升级、声明 PreservePaths 的保留式升级、目录迁移等仍有限制。外部安装器可忽略预填目录或提前返回，取消等待不等于回滚；GitHub 安装成功仍须核验目标入口，登记失败保留文件并提示残留。
 
-截至 2026-12-15，当前工作区已完成 SQLite 统一存储（`GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`）、设置菜单精简与远端 `catalog.json` 同步移除；Debug x64 全解决方案（6 个项目）构建 **0 警告、0 错误**，同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。最新已打包安装产物仍为 2026-12-09 生成的 v0.1.34（当时 Release x64 完整回归 1,962 项通过），尚未针对本轮改动重新打包或执行安装卸载全流程验收。
+截至 2026-12-15，当前工作区已完成 SQLite 统一存储（`GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`）、设置菜单精简、远端 `catalog.json` 同步移除与软件库 143 条（并入客户端手动添加的 19 个仓库）；Debug x64 全解决方案（6 个项目）构建 **0 警告、0 错误**，同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。最新已打包安装产物为 2026-12-15 生成的 v0.1.37（自包含 Release 与 Inno Setup 编译成功），尚未执行安装卸载全流程验收。
 
-v0.1.31 自包含安装包已生成，大小与 SHA-256 见 [安装包状态](../packaging/README.md#当前产物状态2026-12-02)。自动化测试与发布输出不替代安装器安装/卸载全流程或逐款第三方安装验收；本节不宣称这些人工验收已完成。
+最新安装包状态见 [安装包状态](../packaging/README.md#当前产物状态2026-12-15)。自动化测试与发布输出不替代安装器安装/卸载全流程或逐款第三方安装验收；本节不宣称这些人工验收已完成。
 
 历史 0.1.14 综合验证为 1,750 项测试通过，并从实际 DevToys/KeePassXC 文件提取核对图标。2026-10-25 14:25（Asia/Shanghai），用户确认该轮真实使用验收通过、DevToys 启动崩溃问题已解决；此前的“图标显示待验收、启动故障待调查”状态已关闭。此项依据为用户确认，没有新增代理复现或根因分析。该确认不代表 winget 的超时、UAC 拒绝、取消、全部安装器及跨设备矩阵均已实测，扩展场景仍按 [路线图](ROADMAP.md) 补充。

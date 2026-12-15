@@ -2,7 +2,7 @@
 
 [项目说明](../README.md) · [来源与许可核验](CURATION.md) · [安装说明](INSTALLATION.md)
 
-当前随包快照共 **124** 款，数量与 [内置资源](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 对应。下表供按用途浏览；Windows 发行包证据不代表逐款安装或安全审计，来源和许可限制见 [核验说明](CURATION.md#来源与限制)。
+当前随包快照共 **143** 款，数量与 [内置资源](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 对应。下表供按用途浏览；Windows 发行包证据不代表逐款安装或安全审计，来源和许可限制见 [核验说明](CURATION.md#来源与限制)。
 
 | 分类 | 软件名称 | 作用 |
 |---|---|---|
@@ -26,6 +26,8 @@
 | AI / LLM 工具 | [PI-Desktop](https://github.com/vastsa/PI-Desktop) | 本地优先的 AI 编码代理桌面应用，支持插件扩展。 |
 | AI / LLM 工具 | [alma-releases](https://github.com/yetone/alma-releases) | Alma 桌面应用的发行版仓库，随仓库提供 Windows 安装包。 |
 | AI / LLM 工具 | [magpie](https://github.com/yetone/magpie) | 菜单栏模型网关工具，为 Claude Code、Codex 等编码代理统一接入并切换多家模型。 |
+| AI / LLM 工具 | [opencode-rune](https://github.com/anomalyco/opencode-rune) | OpenCode 的 Rune 桌面客户端，内置可嵌入的 Rune 会话运行时。 |
+| AI / LLM 工具 | [Strata](https://github.com/Niko1221/Strata) | 可在任意消费级硬件上本地运行大模型的推理引擎，支持 Intel、AMD、NVIDIA 与 Apple 硬件。 |
 | 开发工具 | [Notepads](https://github.com/0x7c13/Notepads) | 现代轻量级文本编辑器 |
 | 开发工具 | [Lithe-IDEA](https://github.com/1lck/Lithe-IDEA) | 轻量级跨平台代码编辑器，面向 AI 编程场景提供按需工具与服务。 |
 | 开发工具 | [notepad--](https://github.com/cxasm/notepad--) | 国产开源纯文本编辑器，支持 Windows/Linux/macOS。 |
@@ -40,15 +42,21 @@
 | 开发工具 | [dbx](https://github.com/t8y2/dbx) | 轻量级跨平台数据库管理客户端，支持 MySQL、PostgreSQL、SQLite、Redis、MongoDB 等 100+ 数据库，桌面端内置 AI 助手。 |
 | 开发工具 | [escrcpy](https://github.com/viarotel-org/escrcpy) | scrcpy 的图形化前端，提供多设备投屏与控制界面。 |
 | 开发工具 | [zed](https://github.com/zed-industries/zed) | 高性能、多人协作的代码编辑器，由 Atom 与 Tree-sitter 团队打造。 |
+| 开发工具 | [rscode](https://github.com/rokartur/rscode) | 用 Rust 重新实现的 Visual Studio Code。 |
+| 开发工具 | [zed-globalization](https://github.com/x6nux-oss/zed-globalization) | Zed 编辑器汉化版：AI 驱动的全自动翻译与构建流水线。 |
 | 文件管理 | [doublecmd](https://github.com/doublecmd/doublecmd) | 免费跨平台开源双面板文件管理器，左右两栏并列浏览与操作文件。 |
+| 文件管理 | [Arke](https://github.com/Koimsurai/Arke) | 用 Rust 与 GPUI 打造的快速、美观的 Windows 文件资源管理器。 |
 | 游戏 | [ppsspp](https://github.com/hrydgard/ppsspp) | 跨平台 PSP 模拟器，可在 Windows 上运行 PSP 游戏。 |
 | 游戏 | [RetroArch](https://github.com/libretro/RetroArch) | 多平台模拟器前端，通过 libretro 核心运行多种主机游戏。 |
 | 游戏 | [pcsx2](https://github.com/PCSX2/pcsx2) | PlayStation 2 模拟器，提供图形界面与多项画面增强选项。 |
+| 游戏 | [Eglantine](https://github.com/Eglantine-Community/Eglantine) | 面向 Windows、Linux 与 macOS 的实验性 Nintendo Switch 2 模拟器。 |
 | 图形设计 | [ImageGlass](https://github.com/d2phap/ImageGlass) | 快速开源的现代图片查看器，支持 90 多种格式，包括 WEBP、GIF、SVG、AVIF、JXL 与 HEIC。 |
 | 图形设计 | [drawio-desktop](https://github.com/jgraph/drawio-desktop) | draw.io 官方桌面版，用于绘制流程图、架构图与网络图。 |
 | 图形设计 | [Captura](https://github.com/MathewSachin/Captura) | 屏幕、音频、鼠标与键盘操作录制工具，可导出多种格式。 |
 | 图形设计 | [ScreenToGif](https://github.com/NickeManarin/ScreenToGif) | 屏幕录制与 GIF/视频编辑工具。 |
 | 图形设计 | [photocraft](https://github.com/storytold/photocraft) | 纯 Rust 编写的开源图片编辑器，提供图层、选区、色彩调整与批量处理等专业功能。 |
+| 图形设计 | [design-os-studio](https://github.com/jangtrinh/design-os-studio) | 原生 GPU 加速的界面设计工具，支持 .fig 文件与 MCP 服务。 |
+| 图形设计 | [snow-shot](https://github.com/mg-chao/snow-shot) | 免费开源的截图与屏幕录制工具，支持标注、滚动截图、离线 OCR 与贴图。 |
 | 媒体影音 | [48tools](https://github.com/duan602728596/48tools) | 口袋48、B站、A站等平台的直播录制与视频下载工具，支持视频截取、GIF 导出与合并。 |
 | 媒体影音 | [go-music-dl](https://github.com/guohuiyuan/go-music-dl) | 全网音乐搜索与下载工具，支持命令行与桌面界面，可解析多个平台的音质。 |
 | 媒体影音 | [Screenbox](https://github.com/huynhsontung/Screenbox) | 基于 LibVLC 的桌面媒体播放器，支持常见音视频格式与播放列表。 |
@@ -59,6 +67,9 @@
 | 媒体影音 | [spotube](https://github.com/team-spotube/spotube) | 开源音乐流媒体客户端，可接入多个音乐平台音源。 |
 | 媒体影音 | [Recordly](https://github.com/webadderallorg/Recordly) | 用于录制与生成演示视频的桌面工具。 |
 | 媒体影音 | [guoapp](https://github.com/Xanerix/guoapp) | 短剧内容客户端，随发行版提供 Windows 桌面程序。 |
+| 媒体影音 | [Concat](https://github.com/jub0t/Concat) | 开源的 CapCut（剪映）替代视频剪辑软件。 |
+| 媒体影音 | [piko](https://github.com/NihilDigit/piko) | 优雅、易用、高性能的 PikPak 网盘客户端。 |
+| 媒体影音 | [sonora](https://github.com/sonorahq/sonora) | 原生、易用的音乐流媒体客户端。 |
 | 网络 | [misterdownloadmanager](https://github.com/anefzaoui/misterdownloadmanager) | 用纯 Rust 编写的开源下载管理器，跨 Windows、macOS 与 Linux 提供简洁界面。 |
 | 网络 | [rayburst](https://github.com/AnInsomniacy/rayburst) | 开源下载管理器，提供下载任务管理与界面操作。 |
 | 网络 | [FlClash](https://github.com/chen08209/FlClash) | 基于 ClashMeta 的多平台代理客户端，提供规则、订阅与流量管理界面。 |
@@ -78,6 +89,8 @@
 | 办公效率 | [STranslate](https://github.com/STranslate/STranslate) | 基于 WPF 的即用即走翻译与 OCR 工具。 |
 | 办公效率 | [Trilium](https://github.com/TriliumNext/Trilium) | 层级化个人知识库笔记应用，支持笔记树与关系图。 |
 | 办公效率 | [zenlink](https://github.com/zenvyzenshiro/zenlink) | Windows 端的 iPhone、iPad 与 Android 屏幕镜像工具，支持硬件解码与鼠标键盘控制。 |
+| 办公效率 | [vPaste-desktop](https://github.com/Loxonl/vPaste-desktop) | 支持 Windows 与 macOS 的剪贴板管理器，可搜索文本、图片、链接、颜色和文件的历史记录。 |
+| 办公效率 | [pdfcraft](https://github.com/storytold/pdfcraft) | 用纯 Rust 从零编写的开源 PDF 阅读器与编辑器。 |
 | 教育与科学 | [anx-reader](https://github.com/Anxcye/anx-reader) | 支持多种电子书格式与 AI 能力的本地阅读器，提供 Windows 桌面版。 |
 | 教育与科学 | [RustGIS](https://github.com/opengeos/RustGIS) | 用 Rust 编写的轻量 GIS 数据处理与查看桌面工具。 |
 | 教育与科学 | [shuting](https://github.com/zanbinxu/shuting) | 以「听读」为核心的本地电子书阅读器，支持 EPUB、PDF、TXT、MOBI、AZW3 并可导出 MP3。 |
@@ -99,6 +112,12 @@
 | 系统工具 | [DeskBox](https://github.com/Tianyu199509/DeskBox) | 免费开源的 Windows 桌面整理工具，提供原生质感的 WinUI 3 小组件。 |
 | 系统工具 | [systeminformer](https://github.com/winsiderss/systeminformer) | 系统资源监控与调试工具，可查看进程、句柄与网络活动。 |
 | 系统工具 | [Skykeep](https://github.com/YashwanthKamireddi/Skykeep) | 在 Windows、Linux 与 Android 上使用苹果备忘录、提醒、日历、通讯录、iCloud 云盘与照片的原生应用。 |
+| 系统工具 | [PecoFence](https://github.com/DayuanJiang/PecoFence) | Stardock Fences 的免费开源替代品：毛玻璃围栏、文件夹面板、标签页与 Peek 预览。 |
+| 系统工具 | [AltairAppStore](https://github.com/dcryptoniun/AltairAppStore) | 基于 Rust 与 GPUI 的开源 Windows 应用商店，界面流畅。 |
+| 系统工具 | [windhawk](https://github.com/ramensoftware/windhawk) | Windows 与程序的自定义市场，可调整任务栏、开始菜单、文件资源管理器等界面。 |
+| 系统工具 | [Win11Debloat](https://github.com/Raphire/Win11Debloat) | 轻量 PowerShell 脚本：移除预装应用、关闭遥测并调整 Windows 10/11 设置。 |
+| 系统工具 | [PixelPerch](https://github.com/Rover1218/PixelPerch) | Windows 11 的动态岛与玻璃 Dock（任务栏替代），含音乐、日历、文件架与剪贴板等。 |
+| 系统工具 | [luciddesk](https://github.com/Yuch3nE/luciddesk) | 免费开源的 Windows 桌面整理工具：图标分组、文件夹面板、文件搜索与预览。 |
 | 终端与 Shell | [tabby](https://github.com/Eugeny/tabby) | 现代化终端模拟器，支持多标签、分屏与跨平台使用。 |
 | 终端与 Shell | [opskat](https://github.com/opskat/opskat) | 一体化服务器运维工作站，提供资产管理与远程操作界面。 |
 | 终端与 Shell | [shell-rs](https://github.com/since2006/shell-rs) | 以 Rust 编写的原生 SSH 客户端，集成主机管理、终端与 SFTP 传输。 |
