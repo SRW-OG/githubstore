@@ -57,10 +57,10 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 按 [Windows 安装包说明](packaging/README.md) 准备 Inno Setup 6，再运行：
 
 ```powershell
-pwsh -File scripts\build-installer.ps1 -Version 0.1.37 -CompilerPath 'C:\Path\To\ISCC.exe'
+pwsh -File scripts\build-installer.ps1 -Version 0.1.38 -CompilerPath 'C:\Path\To\ISCC.exe'
 ```
 
-本次交付版本为 v0.1.37，已生成自包含 Release 安装包及 SHA256 文件，写入 `dist`；上述命令展示对应打包方式，已存在的同版本安装包不会被静默覆盖。后续打包应按实际发布计划递增版本号。本次发布产物、源码验证与远端发布的边界见下方“2026-12-15：SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步（v0.1.37）”。
+本次交付版本为 v0.1.38，已生成自包含 Release 安装包及 SHA256 文件，写入 `dist`；上述命令展示对应打包方式，已存在的同版本安装包不会被静默覆盖。后续打包应按实际发布计划递增版本号。本次发布产物、源码验证与远端发布的边界见下方“2026-12-15：回退菜单栏主题色并统一标题栏底色（v0.1.38）”。
 
 默认客户端安装位置是 `%LOCALAPPDATA%\Programs\GitHubStore`，按当前用户安装，无需管理员权限。卸载客户端保留用户数据和通过客户端安装的软件。
 
@@ -127,6 +127,12 @@ EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>
 ## 2026-12-02：GitHub 访问令牌、元数据条件缓存与限流提示（v0.1.31）
 
 本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,961 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：设置新增可选 GitHub 访问令牌（DPAPI 保存，认证 5000/h，匿名 60/h）；GitHub `releases`/`tags` 元数据本地条件缓存（ETag/304，10 分钟新鲜期，写入 `github-api-cache.json`）；限流提示区分“额度用尽（含重置时刻）”与“请求过快（含 Retry-After 秒数）”；批量刷新按仓库串行限速并对次级限流退避重试；预览/添加绕过低额度缓存强制刷新；目录与添加对话框统一异常文案映射。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-02)。
+
+## 2026-12-15：回退菜单栏主题色并统一标题栏底色（v0.1.38）
+
+当前 `main` 分支已完成：回退 v0.1.37 的导航菜单栏 Accent 色资源覆盖，恢复系统默认配色；`MainWindow.ApplyTitleBarTheme` 的标题栏背景改用与左侧菜单栏一致的底色（深色 `#202020`、浅色 `#F3F3F3`），前景随深浅主题切换，不再取透明的 `_shell.Background`。
+
+- **本次验证**：执行 `pwsh -File scripts\verify.ps1 -InProcess`，全部 6 个项目（`Core`、`Persistence`、`Platform.Win32`、`App`、`SeedDb`、`Core.Tests`）Debug x64 构建 **0 警告、0 错误**；同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。已生成 `dist\GitHubStore-Setup-0.1.38-win-x64.exe`（51,853,777 字节，文件版本 `0.1.38.0`，SHA-256 `a5c6d4b7d072e1f034f97e9f5949d835e773e9ab8a2abd6d6038665a2d9e076c`）及 `.sha256`、`installer-build.json`；Windows x64 自包含发布与 Inno Setup 编译成功。尚未执行安装卸载全流程验收。
 
 ## 2026-12-15：SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步（v0.1.37）
 
