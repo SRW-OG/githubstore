@@ -22,6 +22,7 @@ public sealed class ManagedInstalledProgramServiceTests
         Assert.Equal(@"C:\githubapps\alpha", program.InstallLocation);
         Assert.Equal("install-alpha", program.SourceKeyPath);
         Assert.Equal(RegistryOrigin.StoreInstall, program.Origin);
+        Assert.Equal(SeedFixture.FetchedAt, program.InstalledAt);
         Assert.Null(program.UninstallString);
         Assert.False(program.CanUninstall);
         Assert.Contains("本程序已安装 2", vm.StatusMessage);
@@ -70,7 +71,7 @@ public sealed class ManagedInstalledProgramServiceTests
         Assert.Equal(UninstallErrorCodes.NoUninstallString, result.ErrorCode);
     }
 
-    private static LauncherApp Entry(string repository, string name)
+    private static LauncherApp Entry(string repository, string name, DateTimeOffset? installedAt = null)
     {
         var app = GitHubResponseParser.Parse(ApiFixture.RepositoryJson("fixture", repository), null,
             SeedFixture.FetchedAt, new CategoryId("system")).App;
@@ -80,6 +81,7 @@ public sealed class ManagedInstalledProgramServiceTests
             InstallDirectory = @"C:\githubapps\" + repository,
             ExecutablePath = @"C:\githubapps\" + repository + @"\app.exe",
             DisplayVersion = "1.2.3", IsAvailable = false,
+            InstalledAt = installedAt ?? SeedFixture.FetchedAt,
         };
     }
 

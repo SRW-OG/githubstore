@@ -30,6 +30,12 @@ public sealed record AppPreferences
 
     public bool SyncCatalogLibraryOnStartup { get; init; } = true;
 
+    /// <summary>
+    /// 跨来源去重：开启时，手动添加的 EXE 如果与某个商店安装条目指向同一个可执行文件，
+    /// 启动器只显示商店条目、隐藏重复的手动卡片；关闭时两者并存。默认开启。
+    /// </summary>
+    public bool DedupeManualLauncherEntries { get; init; } = true;
+
     /// <summary>下载缓存目录；null 表示使用应用默认缓存目录。</summary>
     public string? DownloadCacheDirectory { get; init; }
 

@@ -19,9 +19,23 @@
         <InfoBar Grid.Row="1" IsOpen="True" IsClosable="False" Severity="Informational"
                  Message="{Binding Text[InstalledExternalNote]}" />
 
-        <AutoSuggestBox Grid.Row="2" PlaceholderText="{Binding Text[InstalledFilter]}"
-                        Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        QueryIcon="Find" AutomationProperties.Name="{Binding Text[InstalledFilter]}" />
+        <Grid Grid.Row="2" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <AutoSuggestBox PlaceholderText="{Binding Text[InstalledFilter]}"
+                            Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            QueryIcon="Find" VerticalAlignment="Bottom"
+                            AutomationProperties.Name="{Binding Text[InstalledFilter]}" />
+            <ComboBox Grid.Column="1" MinWidth="180" VerticalAlignment="Bottom"
+                      Header="{Binding Text[Sort]}"
+                      ItemsSource="{Binding SortOptions}"
+                      SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
+                      DisplayMemberPath="Label"
+                      AutomationProperties.AutomationId="InstalledSortComboBox"
+                      AutomationProperties.Name="{Binding Text[Sort]}" />
+        </Grid>
 
         <!-- 单列列表直接展示版本与卸载、更新、回退三个操作，不再占用右侧详情栏。 -->
         <ListView x:Name="ProgramList" Grid.Row="3" ItemsSource="{Binding InstalledItems}"
@@ -47,8 +61,14 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <TextBlock Grid.Column="0" Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding InstalledAtText}" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Visibility="{Binding HasInstalledAt, Converter={StaticResource BooleanToVisibility}}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="{Binding Text[InstalledCurrentVersion]}" FontSize="12"

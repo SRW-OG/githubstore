@@ -8,7 +8,7 @@
 
 原有 9 款软件保留；本轮按上述条件新增条目，历史候选记录保留用于追溯。
 
-入库条目：**123**；历史核验记录：**57**。生成时间：12/09/2026 14:45:11。
+入库条目：**124**；历史核验记录：**57**。生成时间：12/15/2026 10:18:00。
 
 ## 入库软件
 
@@ -72,6 +72,7 @@
 | Recordly | [webadderallorg/Recordly](https://github.com/webadderallorg/Recordly) | 媒体影音 | AGPL-3.0 | v1.4.0 | GitHub 官方项目 |
 | guoapp | [Xanerix/guoapp](https://github.com/Xanerix/guoapp) | 媒体影音 | GPL-3.0 | app-v2.0.6-118 | GitHub 官方项目 |
 | hongguo-player | [yangbin1322/hongguo-player](https://github.com/yangbin1322/hongguo-player) | 媒体影音 | NOASSERTION | v1.2.36 | GitHub 官方项目 |
+| yunyu-drive | [4YStudio/yunyu-drive](https://github.com/4YStudio/yunyu-drive) | 网络 | NOASSERTION | v0.4.28 | GitHub 官方项目 |
 | misterdownloadmanager | [anefzaoui/misterdownloadmanager](https://github.com/anefzaoui/misterdownloadmanager) | 网络 | GPL-3.0 | v0.5.2 | GitHub 官方项目 |
 | rayburst | [AnInsomniacy/rayburst](https://github.com/AnInsomniacy/rayburst) | 网络 | MIT | v4.1.3 | GitHub 官方项目 |
 | FlClash | [chen08209/FlClash](https://github.com/chen08209/FlClash) | 网络 | GPL-3.0 | v0.9.5 | GitHub 官方项目 |

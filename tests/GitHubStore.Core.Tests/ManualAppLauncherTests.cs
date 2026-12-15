@@ -43,11 +43,11 @@ public sealed class ManualAppLauncherTests
         using var fixture = new Fixture();
         var path = fixture.Target("tool.exe");
         var original = await fixture.Launcher().AddAsync(path, "Original", new CategoryId("tools"));
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManualAsync(fixture.DataDirectory);
         var duplicate = await fixture.Launcher().AddAsync(path.ToUpperInvariant(), "Another", new CategoryId("other"));
         Assert.Equal(original, duplicate);
         Assert.Single(await fixture.Launcher().ListAsync());
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManualAsync(fixture.DataDirectory));
     }
 
     [Fact]
@@ -124,14 +124,14 @@ public sealed class ManualAppLauncherTests
         var starts = 0;
         var launcher = fixture.Launcher((_, _) => { starts++; return true; });
         var added = await launcher.AddAsync(path, "Tool");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManualAsync(fixture.DataDirectory);
         File.Delete(path);
         var missing = Assert.Single(await fixture.Launcher().ListAsync());
         Assert.Equal(added.Id, missing.Id);
         Assert.False(missing.IsAvailable);
         Assert.Equal("manual_launcher_entry_missing", (await launcher.LaunchAsync(added.Id)).ErrorCode);
         Assert.Equal(0, starts);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManualAsync(fixture.DataDirectory));
         await File.WriteAllTextAsync(path, "restored");
         Assert.True(Assert.Single(await launcher.ListAsync()).IsAvailable);
         Assert.True((await launcher.LaunchAsync(added.Id)).Started);
@@ -160,21 +160,13 @@ public sealed class ManualAppLauncherTests
     }
 
     [Fact]
-    public async Task DuplicatePersistedPathsInvalidateTheIndexRatherThanDroppingRecords()
+    public async Task CorruptIndexIsNotSilentlyTreatedAsEmpty()
     {
         using var fixture = new Fixture();
         await fixture.Launcher().AddAsync(fixture.Target("tool.exe"), "Tool");
-        var json = JsonNode.Parse(await File.ReadAllTextAsync(fixture.Manifest))!;
-        var entries = json["entries"]!.AsArray();
-        var duplicate = entries[0]!.DeepClone();
-        duplicate["id"] = "another-id";
-        duplicate["path"] = duplicate["path"]!.GetValue<string>().ToUpperInvariant();
-        entries.Add(duplicate);
-        var contents = json.ToJsonString();
-        await File.WriteAllTextAsync(fixture.Manifest, contents);
+        StoreProbe.CorruptDatabase(fixture.DataDirectory);
         Assert.Equal("manual_launcher_invalid_manifest", (await Assert.ThrowsAsync<LauncherException>(
             () => fixture.Launcher().RemoveAsync("another-id"))).Code);
-        Assert.Equal(contents, await File.ReadAllTextAsync(fixture.Manifest));
     }
 
     [Theory]
@@ -252,9 +244,8 @@ public sealed class ManualAppLauncherTests
         string? received = null;
         var launcher = fixture.Launcher((path, _) => { received = path; return true; });
         var entry = await launcher.AddAsync(first, "First");
-        var json = JsonNode.Parse(await File.ReadAllTextAsync(fixture.Manifest))!;
-        json["entries"]![0]!["path"] = second;
-        await File.WriteAllTextAsync(fixture.Manifest, json.ToJsonString());
+        StoreProbe.Execute(fixture.DataDirectory,
+            "UPDATE manual_apps SET path = $path WHERE id = $id;", ("$path", second), ("$id", entry.Id));
         Assert.True((await launcher.LaunchAsync(entry.Id)).Started);
         Assert.Equal(second, received);
     }
@@ -286,7 +277,7 @@ public sealed class ManualAppLauncherTests
         Assert.Empty(await launcher.ListAsync());
         await launcher.RemoveAsync("unknown");
         Assert.Equal("manual_launcher_not_found", (await launcher.LaunchAsync("unknown")).ErrorCode);
-        Assert.False(Directory.Exists(fixture.DataDirectory));
+        Assert.False(File.Exists(fixture.Manifest));
     }
 
     [Fact]
@@ -309,12 +300,12 @@ public sealed class ManualAppLauncherTests
     {
         using var fixture = new Fixture();
         await fixture.Launcher().AddAsync(fixture.Target("first.exe"), "First");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManualAsync(fixture.DataDirectory);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Launcher().AddAsync(
             fixture.Target("second.exe"), "Second", ct: cancellation.Token));
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManualAsync(fixture.DataDirectory));
     }
 
     [Fact]
@@ -362,10 +353,10 @@ public sealed class ManualAppLauncherTests
         using var fixture = new Fixture();
         var first = await fixture.Launcher().AddAsync(fixture.Target("first.exe"), "First");
         var second = await fixture.Launcher().AddAsync(fixture.Target("second.lnk"), "Second");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManualAsync(fixture.DataDirectory);
         Assert.Equal("manual_launcher_duplicate_path", (await Assert.ThrowsAsync<LauncherException>(() =>
             fixture.Launcher().UpdateAsync(first.Id, second.Path.ToUpperInvariant(), "Renamed", null))).Code);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManualAsync(fixture.DataDirectory));
         Assert.Equal(new[] { first, second }, await fixture.Launcher().ListAsync());
     }
 
@@ -382,7 +373,7 @@ public sealed class ManualAppLauncherTests
     {
         using var fixture = new Fixture();
         var original = await fixture.Launcher().AddAsync(fixture.Target("original.exe"), "Original");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManualAsync(fixture.DataDirectory);
         var path = fault switch
         {
             "missing" => Path.Combine(fixture.Root, "absent.exe"),
@@ -396,7 +387,7 @@ public sealed class ManualAppLauncherTests
         CategoryId? category = fault == "category" ? new CategoryId("") : null;
         Assert.Equal(code, (await Assert.ThrowsAsync<LauncherException>(() =>
             fixture.Launcher().UpdateAsync(id, path, name, category))).Code);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManualAsync(fixture.DataDirectory));
     }
 
     [Fact]
@@ -404,11 +395,9 @@ public sealed class ManualAppLauncherTests
     {
         using var fixture = new Fixture();
         var original = await fixture.Launcher().AddAsync(fixture.Target("tool.exe"), "Original");
-        const string corrupt = "{broken";
-        await File.WriteAllTextAsync(fixture.Manifest, corrupt);
+        StoreProbe.CorruptDatabase(fixture.DataDirectory);
         Assert.Equal("manual_launcher_invalid_manifest", (await Assert.ThrowsAsync<LauncherException>(() =>
             fixture.Launcher().UpdateAsync(original.Id, original.Path, "Renamed", null))).Code);
-        Assert.Equal(corrupt, await File.ReadAllTextAsync(fixture.Manifest));
     }
 
     [Fact]
@@ -416,12 +405,12 @@ public sealed class ManualAppLauncherTests
     {
         using var fixture = new Fixture();
         var original = await fixture.Launcher().AddAsync(fixture.Target("tool.exe"), "Original");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManualAsync(fixture.DataDirectory);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Launcher().UpdateAsync(
             original.Id, original.Path, "Renamed", null, cancellation.Token));
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManualAsync(fixture.DataDirectory));
     }
 
     private sealed class Fixture : IDisposable

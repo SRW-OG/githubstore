@@ -76,14 +76,12 @@ public sealed class LauncherCustomizationStoreTests
     {
         using var fixture = new Fixture();
         await fixture.Store().UpdatePropertiesAsync(true, "entry", "Tool", new CategoryId("system"));
-        var json = JsonNode.Parse(await File.ReadAllTextAsync(fixture.Manifest))!;
-        json["entries"]![0]!["launchCount"] = long.MaxValue - 1;
-        await File.WriteAllTextAsync(fixture.Manifest, json.ToJsonString());
+        StoreProbe.Execute(fixture.Root, "UPDATE launcher_customizations SET launch_count = 9223372036854775806;");
         var maximum = await fixture.Store().RecordLaunchAsync(true, "entry");
         Assert.Equal(long.MaxValue, maximum.LaunchCount);
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.CustomizationsAsync(fixture.Root);
         Assert.Equal(maximum, await fixture.Store().RecordLaunchAsync(true, "entry"));
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.CustomizationsAsync(fixture.Root));
         var renamed = await fixture.Store().UpdatePropertiesAsync(true, "entry", "Renamed", null);
         Assert.Equal(long.MaxValue, renamed.LaunchCount);
     }
@@ -120,10 +118,10 @@ public sealed class LauncherCustomizationStoreTests
     {
         using var fixture = new Fixture();
         await fixture.Store().RecordLaunchAsync(false, "original");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.CustomizationsAsync(fixture.Root);
         Assert.Equal(code, (await Assert.ThrowsAsync<LauncherException>(() => fixture.Store().UpdatePropertiesAsync(
             true, id, name, category is null ? null : new CategoryId(category)))).Code);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.CustomizationsAsync(fixture.Root));
         Assert.Equal("launcher_customization_invalid_id", (await Assert.ThrowsAsync<LauncherException>(
             () => fixture.Store().RecordLaunchAsync(true, " "))).Code);
     }
@@ -133,12 +131,12 @@ public sealed class LauncherCustomizationStoreTests
     {
         using var fixture = new Fixture();
         await fixture.Store().RecordLaunchAsync(false, "id");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.CustomizationsAsync(fixture.Root);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Store().RecordLaunchAsync(false, "id", cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.Store().UpdatePropertiesAsync(false, "id", "Name", null, cancellation.Token));
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.CustomizationsAsync(fixture.Root));
     }
 
     private sealed class Fixture : IDisposable

@@ -135,8 +135,8 @@ public sealed partial class CatalogView : UserControl, IDisposable
     {
         if (_disposed) return;
         var vm = ViewModel;
-        SearchFeedbackPanel.Visibility = vm is not null && (vm.IsAssistantSearchBusy || !string.IsNullOrWhiteSpace(vm.AssistantSearchStatus)
-            || !string.IsNullOrWhiteSpace(vm.AssistantSearchError) || !string.IsNullOrWhiteSpace(vm.ErrorMessage)) ? Visibility.Visible : Visibility.Collapsed;
+        SearchFeedbackPanel.Visibility = vm is not null && !string.IsNullOrWhiteSpace(vm.ErrorMessage)
+            ? Visibility.Visible : Visibility.Collapsed;
         var installation = vm?.Installation;
         InstallationPanel.Visibility = installation is not null && (installation.IsInstalling || !string.IsNullOrWhiteSpace(installation.StatusMessage)
             || !string.IsNullOrWhiteSpace(installation.ErrorMessage)) ? Visibility.Visible : Visibility.Collapsed;

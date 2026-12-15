@@ -12,6 +12,11 @@ public sealed partial class GitHubCatalogService
         ct.ThrowIfCancellationRequested();
         await InitializeAsync(ct).ConfigureAwait(false);
         var library = await DownloadLibraryAsync(uri, ct).ConfigureAwait(false);
+        if (library is null)
+        {
+            // 304 Not Modified：远端目录未变化，直接返回，不重写缓存，也不触发刷新通知。
+            return new CatalogLibrarySyncResult(_seedEntries.Length, DateTimeOffset.UtcNow, 0);
+        }
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         CatalogLibrarySyncResult result;
         try
@@ -67,7 +72,7 @@ public sealed partial class GitHubCatalogService
             DescriptionOverride = manual.DescriptionOverride,
         };
 
-    private async Task<AppDetail[]> DownloadLibraryAsync(Uri uri, CancellationToken ct)
+    private async Task<AppDetail[]?> DownloadLibraryAsync(Uri uri, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -76,9 +81,15 @@ public sealed partial class GitHubCatalogService
             using var request = new HttpRequestMessage(HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd("GitHubStore/0.1");
             request.Headers.Accept.ParseAdd("application/json");
+            // 条件请求：目录未变化时返回 304，省流量也省时间（raw.githubusercontent 支持 ETag）。
+            if (!string.IsNullOrEmpty(_libraryETag))
+                request.Headers.TryAddWithoutValidation("If-None-Match", _libraryETag);
+            if (_libraryLastModified is { } lastModified)
+                request.Headers.IfModifiedSince = lastModified;
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (response.RequestMessage?.RequestUri is { } finalUri && !IsLibraryUri(finalUri))
                 throw new RepositoryCatalogException("invalid_response");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotModified) return null;
             if (!response.IsSuccessStatusCode) throw new RepositoryCatalogException("network_error");
             if (response.Content.Headers.ContentLength > MaximumJsonBytes)
                 throw new RepositoryCatalogException("invalid_response");
@@ -97,6 +108,8 @@ public sealed partial class GitHubCatalogService
             catch (RepositoryCatalogException ex) when (ex.Code != "invalid_response")
             { throw new RepositoryCatalogException("invalid_response", ex); }
             timeout.Token.ThrowIfCancellationRequested();
+            _libraryETag = response.Headers.TryGetValues("ETag", out var tags) ? tags.FirstOrDefault() : null;
+            _libraryLastModified = response.Content.Headers.LastModified;
             return entries.ToArray();
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)

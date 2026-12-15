@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GitHubStore.Core.Abstractions;
@@ -111,6 +112,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
 
     private readonly IDownloadService _downloads;
     private readonly PackageCacheService? _packageCache;
+    private readonly IDownloadQueueStore? _store;
     private readonly DownloadQueueOptions _options;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _signal = new(0);
@@ -126,7 +128,7 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
     private bool _disposed;
 
     public DownloadQueueService(IDownloadService downloads, DownloadQueueOptions options,
-        PackageCacheService? packageCache = null)
+        PackageCacheService? packageCache = null, IDownloadQueueStore? store = null)
     {
         ArgumentNullException.ThrowIfNull(downloads);
         ArgumentNullException.ThrowIfNull(options);
@@ -137,12 +139,13 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         _downloads = downloads;
         _options = options;
         _packageCache = packageCache;
+        _store = store;
         QueueFilePath = Path.GetFullPath(options.QueueFilePath);
     }
 
     public DownloadQueueService(IDownloadService downloads, string queueFilePath,
-        PackageCacheService? packageCache = null)
-        : this(downloads, new DownloadQueueOptions { QueueFilePath = queueFilePath }, packageCache) { }
+        PackageCacheService? packageCache = null, IDownloadQueueStore? store = null)
+        : this(downloads, new DownloadQueueOptions { QueueFilePath = queueFilePath }, packageCache, store) { }
 
     public string QueueFilePath { get; }
     public string? LoadError => Volatile.Read(ref _loadErrorCode);
@@ -196,14 +199,39 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         Volatile.Write(ref _loadErrorDetail, null);
         try
         {
-            if (!File.Exists(QueueFilePath)) return true;
-            if (new FileInfo(QueueFilePath).Length > MaximumQueueFileBytes)
+            string? json = null;
+            if (_store is not null)
             {
-                Lock($"Queue file exceeds {MaximumQueueFileBytes} bytes.");
+                json = await _store.ReadAsync(ct).ConfigureAwait(false);
+                if (json is null && File.Exists(QueueFilePath))
+                {
+                    // 旧 download-queue.json 一次性迁移入库，并备份原文件。
+                    json = await File.ReadAllTextAsync(QueueFilePath, ct).ConfigureAwait(false);
+                    await _store.WriteAsync(json, ct).ConfigureAwait(false);
+                    try
+                    {
+                        File.Move(QueueFilePath, QueueFilePath + ".migrated-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak", true);
+                    }
+                    catch (Exception moveError) when (moveError is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            else
+            {
+                if (!File.Exists(QueueFilePath)) return true;
+                if (new FileInfo(QueueFilePath).Length > MaximumQueueFileBytes)
+                {
+                    Lock($"Queue file exceeds {MaximumQueueFileBytes} bytes.");
+                    return false;
+                }
+                json = await File.ReadAllTextAsync(QueueFilePath, ct).ConfigureAwait(false);
+            }
+            if (json is null) return true;
+            if (Encoding.UTF8.GetByteCount(json) > MaximumQueueFileBytes)
+            {
+                Lock($"Queue document exceeds {MaximumQueueFileBytes} bytes.");
                 return false;
             }
 
-            var json = await File.ReadAllTextAsync(QueueFilePath, ct).ConfigureAwait(false);
             var document = JsonSerializer.Deserialize<QueueDocument>(json, JsonOptions)
                 ?? throw new JsonException("The queue document must be a JSON object.");
             if (document.Version != SchemaVersion)
@@ -228,9 +256,9 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
             Lock(ex.GetType().Name + ": queue JSON could not be validated.");
             return false;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppStoreException or InvalidOperationException)
         {
-            Lock(ex.GetType().Name + ": queue file could not be read.");
+            Lock(ex.GetType().Name + ": queue store could not be read.");
             return false;
         }
     }
@@ -947,13 +975,19 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
         if (Locked) return false;
         try
         {
-            var directory = Path.GetDirectoryName(QueueFilePath);
-            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             var document = new QueueDocument
             {
                 Version = SchemaVersion,
                 Jobs = _jobs.Select(j => j.Document()).ToArray(),
             };
+            if (_store is not null)
+            {
+                await _store.WriteAsync(JsonSerializer.Serialize(document, JsonOptions), ct).ConfigureAwait(false);
+                Volatile.Write(ref _lastError, null);
+                return true;
+            }
+            var directory = Path.GetDirectoryName(QueueFilePath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(document, JsonOptions);
             var temporary = QueueFilePath + ".tmp";
             // 临时文件与目标同目录同卷，只有完整内容才通过一次移动发布。
@@ -968,7 +1002,8 @@ public sealed class DownloadQueueService : IDownloadQueueService, IAsyncDisposab
             return true;
         }
         catch (OperationCanceledException) { throw; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+            or AppStoreException or InvalidOperationException)
         {
             Volatile.Write(ref _lastError, DownloadQueueErrorCodes.QueueWriteFailed);
             return false;

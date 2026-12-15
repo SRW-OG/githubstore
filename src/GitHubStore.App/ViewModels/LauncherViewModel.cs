@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitHubStore.App.Services.Localization;
+using GitHubStore.App.Services.Preferences;
 using GitHubStore.Core.Abstractions;
 
 namespace GitHubStore.App.ViewModels;
@@ -19,6 +20,7 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
     private readonly ILauncherCustomizationStore? _customizationStore;
     private readonly ILauncherHotkeyRegistry? _hotkeys;
     private readonly ILauncherProgramResolver _programResolver;
+    private readonly PreferencesService? _preferences;
     private Dictionary<(bool IsManual, string Id), LauncherCustomization> _customizations = [];
     private Dictionary<(bool IsManual, string Id), LauncherItemViewModel> _items = [];
     private int _customizationVersion;
@@ -27,13 +29,15 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
     private readonly Dictionary<AppId, CategoryId?> _categories = [];
     private IReadOnlyList<Category> _categoryOrder = [];
     private IReadOnlyList<LauncherApp> _allApps = [];
+    private int _visibleManualCount;
     private int _refreshVersion;
     private bool _disposed;
     private CancellationTokenSource? _refreshCancellation;
 
     public LauncherViewModel(IManagedAppLauncher launcher, LocalizationService text, ICatalogService? catalog = null,
         IManualAppLauncher? manualLauncher = null, ILauncherCustomizationStore? customizationStore = null,
-        ILauncherHotkeyRegistry? hotkeys = null, ILauncherProgramResolver? programResolver = null)
+        ILauncherHotkeyRegistry? hotkeys = null, ILauncherProgramResolver? programResolver = null,
+        PreferencesService? preferences = null)
     {
         _launcher = launcher;
         _catalog = catalog;
@@ -41,7 +45,10 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
         _customizationStore = customizationStore;
         _hotkeys = hotkeys;
         _programResolver = programResolver ?? new Services.Launcher.LauncherProgramResolver();
+        _preferences = preferences;
+        if (_preferences is not null) _preferences.Changed += OnPreferencesChanged;
         Text = text;
+        DedupeManualLauncherEntries = preferences?.Current.DedupeManualLauncherEntries ?? true;
         Text.LanguageChanged += OnLanguageChanged;
         if (_hotkeys is not null) _hotkeys.Triggered += OnHotkeyTriggered;
     }
@@ -63,13 +70,15 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty] private bool _isRefreshing;
+    /// <summary>同一 EXE 同时存在商店条目与手动条目时，只显示商店条目（默认开启，可在启动器页关闭）。</summary>
+    [ObservableProperty] private bool _dedupeManualLauncherEntries;
     [ObservableProperty] private bool _isLaunching;
     [ObservableProperty] private bool _isAddingManual;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     public bool IsEmpty => Apps.Count == 0;
-    public string EmptyMessage => Text[_allApps.Count + _manualApps.Count == 0 ? "LauncherEmpty" : "LauncherNoMatches"];
-    public string CountText => Text.Format("LauncherCount", Apps.Count, _allApps.Count + _manualApps.Count);
+    public string EmptyMessage => Text[_allApps.Count + _visibleManualCount == 0 ? "LauncherEmpty" : "LauncherNoMatches"];
+    public string CountText => Text.Format("LauncherCount", Apps.Count, _allApps.Count + _visibleManualCount);
 
     partial void OnSearchTextChanged(string value) => RebuildItems();
 
@@ -421,9 +430,21 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
         var query = SearchText.Trim();
         LauncherCustomization? Customization(bool manual, string id) =>
             _customizations.TryGetValue((manual, id), out var value) ? value : null;
+        // 跨来源去重：同一 EXE 已被商店条目覆盖时，默认隐藏重复的手动卡片（保留商店条目）。
+        var visibleManual = _manualApps;
+        if (DedupeManualLauncherEntries)
+        {
+            var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var app in _allApps)
+                if (ExecutableKey(app.ExecutablePath) is { } managedKey) managedPaths.Add(managedKey);
+            visibleManual = _manualApps
+                .Where(app => ExecutableKey(app.Path) is not { } manualKey || !managedPaths.Contains(manualKey))
+                .ToArray();
+        }
+        _visibleManualCount = visibleManual.Count;
         var entries = _allApps.Select(app => new LauncherItemViewModel(app, Text,
                 Customization(false, app.InstallId), _categories.TryGetValue(app.AppId, out var category) ? category : null))
-            .Concat(_manualApps.Select(app => new LauncherItemViewModel(app, Text, Customization(true, app.Id))));
+            .Concat(visibleManual.Select(app => new LauncherItemViewModel(app, Text, Customization(true, app.Id))));
         var matched = entries.Where(item => query.Length == 0
             || item.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase)
             || item.SearchKey.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -451,6 +472,36 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EmptyMessage));
         OnPropertyChanged(nameof(CountText));
         SyncHotkeys(_items.Values.ToArray());
+    }
+
+    partial void OnDedupeManualLauncherEntriesChanged(bool value)
+    {
+        if (_disposed) return;
+        RebuildItems();
+        if (_preferences is null) return;
+        var current = _preferences.Current;
+        if (current.DedupeManualLauncherEntries == value) return;
+        _ = PersistDedupeAsync(current with { DedupeManualLauncherEntries = value });
+    }
+
+    private async Task PersistDedupeAsync(AppPreferences next)
+    {
+        try { await _preferences!.SaveAsync(next, CancellationToken.None).ConfigureAwait(false); }
+        catch (Exception) { /* 保存失败不改变当前列表；下次设置仍可再试。 */ }
+    }
+
+    private void OnPreferencesChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || _preferences is null) return;
+        var value = _preferences.Current.DedupeManualLauncherEntries;
+        if (value != DedupeManualLauncherEntries) DedupeManualLauncherEntries = value;
+    }
+
+    private static string? ExecutableKey(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
     }
 
     /// <summary>Keeps native registrations aligned with the saved per-entry shortcuts.</summary>
@@ -524,6 +575,7 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         Text.LanguageChanged -= OnLanguageChanged;
+        if (_preferences is not null) _preferences.Changed -= OnPreferencesChanged;
         if (_hotkeys is not null) _hotkeys.Triggered -= OnHotkeyTriggered;
         _lifetime.Cancel();
         _refreshCancellation?.Cancel();

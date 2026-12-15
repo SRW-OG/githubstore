@@ -13,7 +13,7 @@ using CatalogApp = GitHubStore.Core.Abstractions.App;
 namespace GitHubStore.App.Services.Installation;
 
 public sealed record InstallerProcessRequest(string FileName, IReadOnlyList<string> Arguments,
-    string WorkingDirectory, bool UseShellExecute);
+    string WorkingDirectory, bool UseShellExecute, string? RawArguments = null);
 public sealed record InstallerProcessResult(int ExitCode);
 
 /// <summary>External installers are interactive, prefer the configured target, and retain a verified actual directory.</summary>
@@ -74,6 +74,7 @@ public sealed class AppInstallService : IAppInstallService
         // 从安装包本身读到的权威事实：产品码用于卸载，安装根属性用于预填向导。
         string? productCode = null;
         bool prefilledInstallRoot = false;
+        var installerKind = InstallerKind.Unknown;
         var operationId = Guid.NewGuid().ToString("N");
         var startedAt = DateTimeOffset.UtcNow;
         var lastPhase = AppInstallPhase.Preparing;
@@ -97,6 +98,7 @@ public sealed class AppInstallService : IAppInstallService
             ValidateRequest(request);
             var app = request.App;
             var asset = request.Asset;
+            installerKind = asset.Installer;
             var snapshot = _preferences.Current;
             var extension = Path.GetExtension(asset.Name).ToLowerInvariant();
             var portable = request.PackagePolicy?.InstallFormat switch
@@ -221,10 +223,19 @@ public sealed class AppInstallService : IAppInstallService
                 }
                 else
                 {
-                    var inno = asset.Installer == InstallerKind.Inno
-                        || asset.Installer == InstallerKind.Unknown && HasInnoSignature(package);
-                    processRequest = new InstallerProcessRequest(package,
-                        inno ? new[] { "/DIR=" + target } : Array.Empty<string>(), packageDirectory, true);
+                    // 目录契约来自安装包本身；只有未知类型才探测签名，不猜测其它安装器的参数。
+                    if (installerKind == InstallerKind.Unknown)
+                        installerKind = DetectExeInstallerKind(package);
+                    processRequest = installerKind switch
+                    {
+                        InstallerKind.Inno => new InstallerProcessRequest(package,
+                            new[] { "/DIR=" + target }, packageDirectory, true),
+                        // NSIS 要求 /D= 是最后一项且路径不能带引号（即使含空格）。
+                        // ArgumentList 会为含空格参数加引号，因此这里提供原始命令行。
+                        InstallerKind.Nsis => new InstallerProcessRequest(package,
+                            new[] { "/D=" + target }, packageDirectory, true, "/D=" + target),
+                        _ => new InstallerProcessRequest(package, Array.Empty<string>(), packageDirectory, true),
+                    };
                 }
                 // Copy the reader's result so a mutable injected list cannot change our snapshot.
                 var installedBefore = ReadInstalledPrograms();
@@ -265,7 +276,7 @@ public sealed class AppInstallService : IAppInstallService
                 },
                 ReleaseKey = request.Release.Key, Origin = Origin.Store, Channel = Channel.Http,
                 Strategy = portable ? Strategy.Green : Strategy.Custom,
-                Installer = portable ? InstallerKind.Portable : extension == ".msi" ? InstallerKind.Msi : asset.Installer,
+                Installer = portable ? InstallerKind.Portable : extension == ".msi" ? InstallerKind.Msi : installerKind,
                 Version = new GitHubStore.Core.Abstractions.Version { Raw = request.Release.TagName, Scheme = VersionScheme.Opaque },
                 DisplayVersion = request.Release.TagName, TargetDir = target, ExePath = executable,
                 // 产品码来自我们本次下载并校验过的那个 MSI：它是卸载的唯一权威依据，
@@ -317,26 +328,33 @@ public sealed class AppInstallService : IAppInstallService
         }
     }
 
-    private static bool HasInnoSignature(string package)
+    private static InstallerKind DetectExeInstallerKind(string package)
     {
-        // Official setup-data marker, searched only in the bounded header region.
+        // Official setup-data markers, searched only in the bounded header region.
         // Keep overlap between blocks so a marker crossing a read boundary is recognized.
-        ReadOnlySpan<byte> marker = "Inno Setup Setup Data ("u8;
+        ReadOnlySpan<byte> innoMarker = "Inno Setup Setup Data ("u8;
+        ReadOnlySpan<byte> nsisMarker = "Nullsoft.NSIS.exehead"u8;
+        var overlap = Math.Max(innoMarker.Length, nsisMarker.Length) - 1;
         using var stream = File.OpenRead(package);
-        var buffer = new byte[8192 + marker.Length - 1];
+        var buffer = new byte[8192 + overlap];
         var retained = 0;
         var remaining = 4 * 1024 * 1024;
+        var inno = false;
+        var nsis = false;
         while (remaining > 0)
         {
             var read = stream.Read(buffer, retained, Math.Min(8192, remaining));
             if (read == 0) break;
             remaining -= read;
             var length = retained + read;
-            if (buffer.AsSpan(0, length).IndexOf(marker) >= 0) return true;
-            retained = Math.Min(marker.Length - 1, length);
+            var window = buffer.AsSpan(0, length);
+            inno |= window.IndexOf(innoMarker) >= 0;
+            nsis |= window.IndexOf(nsisMarker) >= 0;
+            if (inno) break;
+            retained = Math.Min(overlap, length);
             buffer.AsSpan(length - retained, retained).CopyTo(buffer);
         }
-        return false;
+        return inno ? InstallerKind.Inno : nsis ? InstallerKind.Nsis : InstallerKind.Unknown;
     }
 
     private static string? FindInstalledDirectory(CatalogApp app, IReadOnlyList<RegisteredUninstaller> before,
@@ -604,7 +622,10 @@ public sealed class AppInstallService : IAppInstallService
     {
         ct.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo { FileName = request.FileName, WorkingDirectory = request.WorkingDirectory, UseShellExecute = request.UseShellExecute };
-        foreach (var argument in request.Arguments) start.ArgumentList.Add(argument);
+        // RawArguments 用于必须按原文传递的参数（如 NSIS /D= 不能带引号）；
+        // 它与 Arguments 互斥，不能混用 ProcessStartInfo.Arguments 与 ArgumentList。
+        if (request.RawArguments is not null) start.Arguments = request.RawArguments;
+        else foreach (var argument in request.Arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InstallException("install_installer_failed");
         // Disposing releases the handle. Cancellation deliberately does not terminate installers.
         await process.WaitForExitAsync(ct).ConfigureAwait(false);

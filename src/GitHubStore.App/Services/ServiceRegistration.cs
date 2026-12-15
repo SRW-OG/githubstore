@@ -8,6 +8,7 @@ using GitHubStore.App.Services.Winget;
 using GitHubStore.App.ViewModels;
 using GitHubStore.Core.Abstractions;
 using GitHubStore.Core.Catalog;
+using GitHubStore.Persistence;
 using GitHubStore.Platform.Win32.Runtime;
 using GitHubStore.Platform.Win32.Shell;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,7 +30,8 @@ public static class ServiceRegistration
     public static ServiceProvider CreateProvider()
     {
         var services = new ServiceCollection();
-        services.AddSingleton(new PreferencesService(Path.Combine(DataDirectory, "settings.json")));
+        services.AddSingleton(new PreferencesService(Path.Combine(DataDirectory, "settings.json"),
+            store: new SqliteSettingsStore(DataDirectory)));
         services.AddSingleton(_ => new LocalizationService("system"));
         services.AddSingleton(sp => new PackageCacheService(
             () => StorageLocations.ResolveCacheDirectory(sp.GetRequiredService<PreferencesService>().Current, DataDirectory)));
@@ -42,10 +44,19 @@ public static class ServiceRegistration
         });
         // The curated catalog ships with the app; user cache and deletions still take precedence.
         // 可选 GitHub Token 从当前设置读取：有值则以认证身份请求（5000/h），否则匿名（60/h）。
+        // 软件目录与 API 缓存统一落到 SQLite（与启动器同一个 githubstore.db）；旧 github-catalog.json 首次启动自动迁移。
+        services.AddSingleton<ICatalogDatabase>(_ => new SqliteCatalogDatabase(DataDirectory));
+        // 下载队列、AI 缓存同样写入同一个 SQLite；旧 download-queue.json / ai-cache/ 首次启动自动迁移。
+        services.AddSingleton<IDownloadQueueStore>(_ => new SqliteDownloadQueueStore(DataDirectory));
+        services.AddSingleton<IAiCacheStore>(_ => new SqliteAiCacheStore(DataDirectory));
         services.AddSingleton(sp => new GitHubCatalogService(sp.GetRequiredService<HttpClient>(), DataDirectory,
             includeCuratedSeed: true,
             tokenProvider: () => sp.GetRequiredService<PreferencesService>().Current.GitHubToken,
-            refreshThrottle: GitHubCatalogService.DefaultRefreshThrottle));
+            refreshThrottle: GitHubCatalogService.DefaultRefreshThrottle,
+            database: sp.GetRequiredService<ICatalogDatabase>()));
+        // 免 GitHub REST API 配额的最新版本探测（网页重定向 / atom，结果缓存入库）。
+        services.AddSingleton<IAppVersionProbe>(sp => new GitHubVersionProbe(
+            sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<ICatalogDatabase>()));
         services.AddSingleton<ICatalogService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<ICatalogLibrarySyncService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<ISearchService>(sp => sp.GetRequiredService<GitHubCatalogService>());
@@ -84,7 +95,8 @@ public static class ServiceRegistration
         services.AddSingleton<IDownloadQueueService>(sp => new DownloadQueueService(
             sp.GetRequiredService<IDownloadService>(),
             new DownloadQueueOptions { QueueFilePath = Path.Combine(DataDirectory, "download-queue.json") },
-            sp.GetRequiredService<PackageCacheService>()));
+            sp.GetRequiredService<PackageCacheService>(),
+            store: sp.GetRequiredService<IDownloadQueueStore>()));
         // GitHubStore 自更新：只更新 GitHubStore 自身，来源固定为官方仓库，永不静默执行。
         services.AddSingleton(sp => new GitHubStore.App.Services.Updates.SelfUpdateService(
             sp.GetRequiredService<IDownloadService>(),
@@ -104,7 +116,8 @@ public static class ServiceRegistration
         services.AddSingleton<GitHubStore.App.Services.Ai.IReadmeSummaryService>(sp =>
             new GitHubStore.App.Services.Ai.ReadmeSummaryService(sp.GetRequiredService<HttpClient>(),
                 sp.GetRequiredService<PreferencesService>(), DataDirectory,
-                client: sp.GetRequiredService<GitHubStore.App.Services.Ai.IAiClient>()));
+                client: sp.GetRequiredService<GitHubStore.App.Services.Ai.IAiClient>(),
+                cacheStore: sp.GetRequiredService<IAiCacheStore>()));
         services.AddSingleton<GitHubStore.App.Services.Ai.IRepositorySuggestionService, GitHubStore.App.Services.Ai.RepositorySuggestionService>();
         services.AddSingleton<GitHubStore.App.Services.Ai.IAiAssistantService>(sp =>
             new GitHubStore.App.Services.Ai.AiAssistantService(
@@ -115,7 +128,8 @@ public static class ServiceRegistration
             new GitHubStore.App.Services.Ai.ChineseReadmeService(
                 sp.GetRequiredService<GitHubStore.App.Services.Ai.IReadmeSummaryService>(),
                 sp.GetRequiredService<GitHubStore.App.Services.Ai.IAiClient>(),
-                sp.GetRequiredService<PreferencesService>(), DataDirectory));
+                sp.GetRequiredService<PreferencesService>(), DataDirectory,
+                cacheStore: sp.GetRequiredService<IAiCacheStore>()));
         services.AddSingleton<IDiscoveryFeedService>(sp =>
             new GitHubStore.App.Services.Discovery.DiscoveryFeedService(sp.GetRequiredService<HttpClient>(), DataDirectory));
         services.AddSingleton<IDiscoveryReviewService>(sp =>
@@ -132,7 +146,8 @@ public static class ServiceRegistration
             sp.GetRequiredService<IManagedAppLauncher>(), sp.GetRequiredService<LocalizationService>(),
             sp.GetRequiredService<ICatalogService>(), sp.GetRequiredService<IManualAppLauncher>(),
             sp.GetRequiredService<ILauncherCustomizationStore>(), sp.GetRequiredService<ILauncherHotkeyRegistry>(),
-            sp.GetRequiredService<ILauncherProgramResolver>()));
+            sp.GetRequiredService<ILauncherProgramResolver>(),
+            preferences: sp.GetRequiredService<PreferencesService>()));
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton(sp => new InstalledViewModel(
             sp.GetRequiredService<IInstalledProgramService>(), sp.GetRequiredService<LocalizationService>(),

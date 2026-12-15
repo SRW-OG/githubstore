@@ -6,6 +6,7 @@ using GitHubStore.App.Services.Launcher;
 using GitHubStore.App.Services.Localization;
 using GitHubStore.App.ViewModels;
 using GitHubStore.Core.Abstractions;
+using GitHubStore.Persistence;
 using Xunit;
 
 namespace GitHubStore.Core.Tests;
@@ -184,21 +185,20 @@ public sealed class LauncherProgramResolverTests
     public async Task FailedAtomicWriteLeavesBothPathAndArgumentsUnchanged()
     {
         using var fixture = new Fixture();
-        var launcher = new ManualAppLauncher(fixture.Root);
+        var store = new FailingManualStore(new SqliteManualEntryStore(fixture.Root));
+        var launcher = new ManualAppLauncher(store, fixture.Root);
         var original = await launcher.AddProgramAsync(fixture.File("before.exe"), "Keep", null, "--before");
         var path = fixture.File("after.exe");
-        var manifest = Path.Combine(fixture.Root, "manual-launcher.json");
-        var before = await System.IO.File.ReadAllBytesAsync(manifest);
-        var attributes = System.IO.File.GetAttributes(manifest);
-        System.IO.File.SetAttributes(manifest, attributes | FileAttributes.ReadOnly);
+        var before = await StoreProbe.ManualAsync(fixture.Root);
+        store.FailWrites = true;
         try
         {
             await Assert.ThrowsAsync<LauncherException>(() => launcher.UpdateProgramAsync(original.Id, path, "--after"));
-            Assert.Equal(before, await System.IO.File.ReadAllBytesAsync(manifest));
+            Assert.Equal(before, await StoreProbe.ManualAsync(fixture.Root));
             Assert.Equal(original, Assert.Single(await launcher.ListAsync()));
             Assert.Empty(Directory.GetFiles(fixture.Root, "*.tmp"));
         }
-        finally { System.IO.File.SetAttributes(manifest, attributes); }
+        finally { store.FailWrites = false; }
     }
 
     [Fact]
@@ -289,6 +289,16 @@ public sealed class LauncherProgramResolverTests
         void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
         void Resolve(nint window, uint flags);
         void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
+    }
+
+    private sealed class FailingManualStore(IManualEntryStore inner) : IManualEntryStore
+    {
+        public bool FailWrites;
+        public string StorageKey => inner.StorageKey;
+        public Task<bool> HasDataAsync(CancellationToken ct = default) => inner.HasDataAsync(ct);
+        public Task<IReadOnlyList<ManualEntryRecord>> LoadAllAsync(CancellationToken ct = default) => inner.LoadAllAsync(ct);
+        public Task SaveAllAsync(IReadOnlyList<ManualEntryRecord> entries, CancellationToken ct = default) =>
+            FailWrites ? throw new AppStoreException(AppStoreErrorCodes.WriteFailed) : inner.SaveAllAsync(entries, ct);
     }
 
     private sealed class Fixture : IDisposable

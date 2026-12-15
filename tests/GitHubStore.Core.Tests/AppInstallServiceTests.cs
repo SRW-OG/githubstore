@@ -522,11 +522,40 @@ public sealed class AppInstallServiceTests
         {
             Assert.True(process.UseShellExecute);
             Assert.Equal(new[] { "/DIR=" + f.Target }, process.Arguments);
+            Assert.Null(process.RawArguments);
             Directory.CreateDirectory(f.Target);
             File.WriteAllBytes(Path.Combine(f.Target, "Tool.exe"), Pe());
             return Task.FromResult(new InstallerProcessResult(0));
         }).InstallAsync(request);
         Assert.True(result.Succeeded, result.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KnownOrDetectedNsisInstallerPassesUnquotedDirectoryAsFinalRawArgument(bool detected)
+    {
+        using var f = new Fixture();
+        f.Download.Bytes = detected
+            ? Pe().Concat(System.Text.Encoding.ASCII.GetBytes("Nullsoft.NSIS.exehead")).ToArray()
+            : Pe();
+        // 目标目录含空格：验证 /D= 不被 ArgumentList 加上引号（NSIS 不接受带引号的 /D=）。
+        var request = f.Request("Tool.exe") with { App = f.App with { DisplayName = "Yunyu Drive" } };
+        if (!detected) request = Bind(request, request.Asset with { Installer = InstallerKind.Nsis });
+        var target = Path.Combine(f.Root, "Yunyu Drive");
+        var result = await f.Service((process, _) =>
+        {
+            Assert.True(process.UseShellExecute);
+            Assert.Equal(new[] { "/D=" + target }, process.Arguments);
+            Assert.Equal("/D=" + target, process.RawArguments);
+            Assert.DoesNotContain('"', process.RawArguments!);
+            Directory.CreateDirectory(target);
+            File.WriteAllBytes(Path.Combine(target, "Tool.exe"), Pe());
+            return Task.FromResult(new InstallerProcessResult(0));
+        }).InstallAsync(request);
+        Assert.True(result.Succeeded, result.ErrorCode);
+        Assert.Equal(target, result.TargetDirectory);
+        Assert.Equal(InstallerKind.Nsis, Assert.Single(f.Launcher.Receipts).Installer);
     }
 
     [Theory]

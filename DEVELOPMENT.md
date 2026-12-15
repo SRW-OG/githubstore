@@ -43,7 +43,7 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 
 在带 Low 完整性标签的工作区中直接运行构建 EXE，可能无法保存普通用户目录中的配置；上述脚本通过正常用户目录的独立发布解决，不修改工作区权限。
 
-默认数据根为 `%LOCALAPPDATA%\GitHubStore`。测试时可给进程设置 `GITHUBSTORE_DATA_DIR`，指向独立目录；它与设置中的下载缓存、软件安装根是不同配置。不要用真实用户目录做卸载或清理测试。
+默认数据根为 `%LOCALAPPDATA%\GitHubStore`。测试时可给进程设置 `GITHUBSTORE_DATA_DIR`，指向独立目录；它与设置中的下载缓存、软件安装根是不同配置。不要用真实用户目录做卸载或清理测试。启动器数据、应用设置（`app_settings`，凭据经 DPAPI 保护）、下载队列（`download_queue`）、AI 缓存（`ai_cache`）与软件目录缓存都保存在该数据根下的 SQLite 数据库 `githubstore.db`（Microsoft.Data.Sqlite / e_sqlite3，WAL）；旧 `settings.json`、三份启动器 JSON、`github-catalog.json` / `github-api-cache.json` / `download-queue.json` / `ai-cache/` 会在首次启动时一次性迁移入库并备份为 `*.migrated-<时间>.bak`；测试用临时数据目录，不污染真实用户数据。安装包构建时会额外生成内置种子数据库（`seed\githubstore.db`，含软件目录），首次启动且用户无数据库时自动采用。
 
 ## 软件目录库
 
@@ -99,8 +99,8 @@ dotnet tests/GitHubStore.Core.Tests/bin/x64/Debug/net8.0/GitHubStore.Core.Tests.
 
 当前启动器的维护边界如下，服务分工见 [架构文档](docs/ARCHITECTURE.md#应用启动器)，用户操作见 [启动器使用说明](docs/LAUNCHER.md)：
 
-- [IManualAppLauncher](src/GitHubStore.Core/Abstractions/ManualLauncherContracts.cs) / [ManualAppLauncher](src/GitHubStore.App/Services/Launcher/ManualAppLauncher.cs) 独立维护 `manual-launcher.json`；安装回执仍由 [ManagedAppLauncher](src/GitHubStore.App/Services/Launcher/ManagedAppLauncher.cs) 保存于 `managed-apps.json`，手动入口不授予安装/卸载所有权。
-- [LauncherProgramResolver](src/GitHubStore.App/Services/Launcher/LauncherProgramResolver.cs) 将添加或重新选择的 EXE/`.lnk` 解析为程序路径与参数，快捷方式通过 STA 原生读取而不执行。新手动记录和简化属性保存将 path + arguments 写入同一清单并原子替换。手动 `Arguments=null` 兼容旧 customization 参数，`Arguments=""` 明确清空；旧 `.lnk` 在编辑保存后转换为 EXE 与参数。
+- [IManualAppLauncher](src/GitHubStore.Core/Abstractions/ManualLauncherContracts.cs) / [ManualAppLauncher](src/GitHubStore.App/Services/Launcher/ManualAppLauncher.cs) 维护 SQLite 数据库 `githubstore.db` 中的手动入口表（旧 `manual-launcher.json` 首次启动迁移入库）；安装回执仍由 [ManagedAppLauncher](src/GitHubStore.App/Services/Launcher/ManagedAppLauncher.cs) 保存于同库的规范化回执表（旧 `managed-apps.json` 迁移入库），手动入口不授予安装/卸载所有权。
+- [LauncherProgramResolver](src/GitHubStore.App/Services/Launcher/LauncherProgramResolver.cs) 将添加或重新选择的 EXE/`.lnk` 解析为程序路径与参数，快捷方式通过 STA 原生读取而不执行。新手动记录和简化属性保存将 path + arguments 在同一数据库事务中原子写入。手动 `Arguments=null` 兼容旧 customization 参数，`Arguments=""` 明确清空；旧 `.lnk` 在编辑保存后转换为 EXE 与参数。
 - [LauncherCustomizationStore](src/GitHubStore.App/Services/Launcher/LauncherCustomizationStore.cs) 保存成功启动计数与兼容选项；[LauncherViewModel](src/GitHubStore.App/ViewModels/LauncherViewModel.cs) 按来源 + ID 隔离手动/受管项，按目录分类分组、成功启动次数降序排序，失败与取消不累计。受管分类来自目录并兼容旧覆盖，手动分类来自入口记录。
 - [启动器界面](src/GitHubStore.App/Views/LauncherView.xaml) 使用 128×128 DIP 方卡；Store 使用主题默认配色，manual 使用青色，已有自定义颜色优先。当前属性框只编辑程序路径与参数，受管路径只读；添加入口仍可填写名称、选择分类并确认解析结果。旧名称/分类覆盖、图标、颜色、工作目录、提权、热键、备注等配置保留兼容，运行或显示所需选项仍生效，但不再作为属性框可编辑字段。
 - [ShellIconReader](src/GitHubStore.Platform.Win32/Shell/ShellIconReader.cs) 补充原生 Shell/快捷方式图标读取；[LauncherHotkeyRegistry](src/GitHubStore.App/Services/Launcher/LauncherHotkeyRegistry.cs) 继续为已有热键配置注册主窗口 `WM_HOTKEY`，注册仅在应用运行期间有效。
@@ -109,7 +109,7 @@ dotnet tests/GitHubStore.Core.Tests/bin/x64/Debug/net8.0/GitHubStore.Core.Tests.
 
 ## 2026-11-02：安装器实际目录登记修复
 
-EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>`）：Inno 安装器使用交互式 `/DIR=` 参数预填，未知 EXE 仅在前 4 MiB 中发现 Inno 官方 setup-data 标记时使用该参数；MSI 继续读取包内公开目录属性。未识别的安装器由用户在向导中优先选择该目录，不猜测其命令行参数。
+EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>`）：Inno 安装器使用交互式 `/DIR=` 参数预填；NSIS 安装器使用 `/D=<目录>` 预填，该参数必须是最后一个参数且不能带引号（含空格路径也一样），所以以原始命令行传入；未知 EXE 仅在前 4 MiB 中发现对应官方标记（`Inno Setup Setup Data (` 或 `Nullsoft.NSIS.exehead`）时使用相应参数；MSI 继续读取包内公开目录属性。未识别的安装器由用户在向导中优先选择该目录，不猜测其命令行参数。
 
 若安装器最终使用其他目录，安装服务比较安装前后的 Windows 卸载登记，按应用名或仓库名精确归一匹配，优先唯一新增或变化的登记，再回退唯一既有登记。核验实际目录、缓存隔离和主程序后保存 Store 回执，使应用出现在已安装页和启动器；多个候选或无法验证入口时不虚构安装成功。位置发现读取失败时，仍可核验原预设目录。
 

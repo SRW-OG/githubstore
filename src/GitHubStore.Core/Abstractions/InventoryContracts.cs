@@ -14,6 +14,12 @@ public sealed record InstalledProgram
     public string? UninstallString { get; init; }
     public string? QuietUninstallString { get; init; }
     public string? ProductCode { get; init; }
+
+    /// <summary>
+    /// 安装时间。仅本程序安装登记（Store 来源）可用；其他来源没有可信时间时为 null。
+    /// 用于“按安装时间排序”，不能据此推断程序的真实首次安装时间。
+    /// </summary>
+    public DateTimeOffset? InstalledAt { get; init; }
     public RegistryOrigin Origin { get; init; }
     /// <summary>来源键路径或发现目录路径，与 Origin 共同构成安装身份。</summary>
     public required string SourceKeyPath { get; init; }

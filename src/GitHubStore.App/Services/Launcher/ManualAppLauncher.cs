@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GitHubStore.Core.Abstractions;
+using GitHubStore.Persistence;
 
 namespace GitHubStore.App.Services.Launcher;
 
@@ -19,7 +20,9 @@ public sealed class ManualAppLauncher : IManualAppLauncher
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         MaxDepth = 32,
     };
-    private readonly string _manifestPath;
+    private readonly IManualEntryStore _store;
+    private readonly string _dataDirectory;
+    private readonly string _legacyPath;
     private readonly SemaphoreSlim _gate;
     private readonly Func<string, string, bool>? _processStarter;
     private readonly Func<ProcessStartInfo, bool>? _optionProcessStarter;
@@ -34,8 +37,26 @@ public sealed class ManualAppLauncher : IManualAppLauncher
         _optionProcessStarter = optionProcessStarter;
         _consoleStarter = consoleStarter;
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
-        _manifestPath = Path.Combine(Path.GetFullPath(dataDirectory), "manual-launcher.json");
-        _gate = Gates.GetOrAdd(_manifestPath, _ => new SemaphoreSlim(1, 1));
+        _dataDirectory = Path.GetFullPath(dataDirectory);
+        _legacyPath = Path.Combine(_dataDirectory, "manual-launcher.json");
+        _store = new SqliteManualEntryStore(_dataDirectory);
+        _gate = Gates.GetOrAdd(_store.StorageKey, _ => new SemaphoreSlim(1, 1));
+        _processStarter = processStarter;
+    }
+
+    /// <summary>测试用：注入自定义存储（例如模拟写入失败），其余行为与生产构造一致。</summary>
+    internal ManualAppLauncher(IManualEntryStore store, string dataDirectory,
+        Func<string, string, bool>? processStarter = null,
+        Func<ProcessStartInfo, bool>? optionProcessStarter = null,
+        Func<string, string?, string?, bool, LauncherLaunchResult>? consoleStarter = null)
+    {
+        _optionProcessStarter = optionProcessStarter;
+        _consoleStarter = consoleStarter;
+        ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
+        _dataDirectory = Path.GetFullPath(dataDirectory);
+        _legacyPath = Path.Combine(_dataDirectory, "manual-launcher.json");
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _gate = Gates.GetOrAdd(_store.StorageKey, _ => new SemaphoreSlim(1, 1));
         _processStarter = processStarter;
     }
 
@@ -74,7 +95,7 @@ public sealed class ManualAppLauncher : IManualAppLauncher
             var existing = entries.SingleOrDefault(e => string.Equals(e.Path, normalized, StringComparison.OrdinalIgnoreCase));
             if (existing is not null) return ToEntry(existing);
             if (entries.Length >= MaximumEntries) throw Error("manifest_too_large");
-            var entry = new Entry(Guid.NewGuid().ToString("N"), displayName, normalized, category, DateTimeOffset.UtcNow, arguments);
+            var entry = new ManualEntryRecord(Guid.NewGuid().ToString("N"), displayName, normalized, category, DateTimeOffset.UtcNow, arguments);
             await WriteAsync(entries.Append(entry).ToArray(), ct).ConfigureAwait(false);
             return ToEntry(entry);
         }
@@ -262,12 +283,31 @@ public sealed class ManualAppLauncher : IManualAppLauncher
         return process is not null;
     }
 
-    private async Task<Entry[]> ReadAsync(CancellationToken ct)
+    private async Task<ManualEntryRecord[]> ReadAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         try
         {
-            await using var file = new FileStream(_manifestPath, FileMode.Open, FileAccess.Read,
+            // 首次启动：旧 manual-launcher.json 存在且数据库尚无数据时，一次性迁移。
+            if (!await _store.HasDataAsync(ct).ConfigureAwait(false) && File.Exists(_legacyPath))
+            {
+                var migrated = await ReadLegacyJsonAsync(ct).ConfigureAwait(false);
+                await _store.SaveAllAsync(migrated, ct).ConfigureAwait(false);
+                ArchiveLegacyFile();
+                return migrated;
+            }
+            var entries = (await _store.LoadAllAsync(ct).ConfigureAwait(false)).ToArray();
+            return ValidateEntries(entries, ct);
+        }
+        catch (AppStoreException ex) { throw TranslateRead(ex); }
+    }
+
+    private async Task<ManualEntryRecord[]> ReadLegacyJsonAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            await using var file = new FileStream(_legacyPath, FileMode.Open, FileAccess.Read,
                 FileShare.Read | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
             if (file.Length > MaximumManifestBytes) throw Error("manifest_too_large");
             using var buffer = new MemoryStream();
@@ -281,24 +321,7 @@ public sealed class ManualAppLauncher : IManualAppLauncher
             var envelope = JsonSerializer.Deserialize<Envelope>(buffer.ToArray(), Json);
             if (envelope is null || envelope.SchemaVersion != 1 || envelope.Entries is null) throw Error("invalid_manifest");
             if (envelope.Entries.Length > MaximumEntries) throw Error("manifest_too_large");
-            var ids = new HashSet<string>(StringComparer.Ordinal);
-            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var result = new Entry[envelope.Entries.Length];
-            for (var i = 0; i < result.Length; i++)
-            {
-                ct.ThrowIfCancellationRequested();
-                var entry = envelope.Entries[i];
-                if (entry is null || !ValidText(entry.Id, 256) || !ValidText(entry.DisplayName, 200)
-                    || entry.Arguments is not null && !LauncherEntryOptionsValidation.IsValid(new LauncherEntryOptions { Arguments = entry.Arguments })
-                    || entry.AddedAt == default || entry.Category is { } category && !ValidText(category.Value, 256))
-                    throw Error("invalid_manifest");
-                string normalized;
-                try { normalized = NormalizePath(entry.Path); }
-                catch (LauncherException) { throw Error("invalid_manifest"); }
-                if (!ids.Add(entry.Id) || !paths.Add(normalized)) throw Error("invalid_manifest");
-                result[i] = entry with { Path = normalized };
-            }
-            return result;
+            return ValidateEntries(envelope.Entries, ct);
         }
         catch (FileNotFoundException) { return []; }
         catch (DirectoryNotFoundException) { return []; }
@@ -308,32 +331,62 @@ public sealed class ManualAppLauncher : IManualAppLauncher
         catch (IOException) { throw Error("read_failed"); }
     }
 
-    private async Task WriteAsync(Entry[] entries, CancellationToken ct)
+    private ManualEntryRecord[] ValidateEntries(ManualEntryRecord[] entries, CancellationToken ct)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Envelope(1, entries), Json);
-        if (bytes.Length > MaximumManifestBytes) throw Error("manifest_too_large");
-        ct.ThrowIfCancellationRequested();
-        var temporary = _manifestPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        if (entries.Length > MaximumEntries) throw Error("manifest_too_large");
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new ManualEntryRecord[entries.Length];
+        for (var i = 0; i < result.Length; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var entry = entries[i];
+            if (entry is null || !ValidText(entry.Id, 256) || !ValidText(entry.DisplayName, 200)
+                || entry.Arguments is not null && !LauncherEntryOptionsValidation.IsValid(new LauncherEntryOptions { Arguments = entry.Arguments })
+                || entry.AddedAt == default || entry.Category is { } category && !ValidText(category.Value, 256))
+                throw Error("invalid_manifest");
+            string normalized;
+            try { normalized = NormalizePath(entry.Path); }
+            catch (LauncherException) { throw Error("invalid_manifest"); }
+            if (!ids.Add(entry.Id) || !paths.Add(normalized)) throw Error("invalid_manifest");
+            result[i] = entry with { Path = normalized };
+        }
+        return result;
+    }
+
+    private void ArchiveLegacyFile()
+    {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_manifestPath)!);
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 8192, FileOptions.Asynchronous | FileOptions.WriteThrough))
-            {
-                await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
-                await stream.FlushAsync(ct).ConfigureAwait(false);
-            }
-            ct.ThrowIfCancellationRequested();
-            File.Move(temporary, _manifestPath, overwrite: true);
+            var backup = _legacyPath + ".migrated-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            File.Move(_legacyPath, backup, overwrite: true);
         }
-        catch (UnauthorizedAccessException) { throw Error("access_denied"); }
-        catch (IOException) { throw Error("write_failed"); }
-        finally
-        {
-            try { File.Delete(temporary); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 迁移已提交，改名失败不影响数据 */ }
     }
+
+    private async Task WriteAsync(ManualEntryRecord[] entries, CancellationToken ct)
+    {
+        if (entries.Length > MaximumEntries) throw Error("manifest_too_large");
+        ct.ThrowIfCancellationRequested();
+        try { await _store.SaveAllAsync(entries, ct).ConfigureAwait(false); }
+        catch (AppStoreException ex) { throw TranslateWrite(ex); }
+    }
+
+    private static LauncherException TranslateRead(AppStoreException ex) => ex.Code switch
+    {
+        AppStoreErrorCodes.Corrupt or AppStoreErrorCodes.InvalidRecord => Error("invalid_manifest"),
+        AppStoreErrorCodes.AccessDenied => Error("access_denied"),
+        _ => Error("read_failed"),
+    };
+
+    private static LauncherException TranslateWrite(AppStoreException ex) => ex.Code switch
+    {
+        AppStoreErrorCodes.DuplicatePath or AppStoreErrorCodes.DuplicateInstallId => Error("duplicate_path"),
+        AppStoreErrorCodes.TooManyEntries => Error("manifest_too_large"),
+        AppStoreErrorCodes.AccessDenied => Error("access_denied"),
+        AppStoreErrorCodes.InvalidRecord or AppStoreErrorCodes.Corrupt => Error("invalid_manifest"),
+        _ => Error("write_failed"),
+    };
 
     internal static string NormalizePath(string? path)
     {
@@ -389,7 +442,7 @@ public sealed class ManualAppLauncher : IManualAppLauncher
         if (!File.Exists(path)) throw Error("entry_missing");
     }
 
-    private static ManualLauncherEntry ToEntry(Entry entry)
+    private static ManualLauncherEntry ToEntry(ManualEntryRecord entry)
     {
         var available = true;
         try { EnsureAvailable(entry.Path); }
@@ -417,7 +470,5 @@ public sealed class ManualAppLauncher : IManualAppLauncher
     private static bool ValidText(string? value, int maximum) => !string.IsNullOrWhiteSpace(value)
         && value.Length <= maximum && value == value.Trim() && !value.Any(char.IsControl);
     private static LauncherException Error(string suffix) => new("manual_launcher_" + suffix);
-    private sealed record Entry(string Id, string DisplayName, string Path, CategoryId? Category, DateTimeOffset AddedAt,
-        string? Arguments = null);
-    private sealed record Envelope(int SchemaVersion, Entry[] Entries);
+    private sealed record Envelope(int SchemaVersion, ManualEntryRecord[] Entries);
 }

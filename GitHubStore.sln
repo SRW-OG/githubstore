@@ -8,6 +8,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitHubStore.Core", "src\Git
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitHubStore.Platform.Win32", "src\GitHubStore.Platform.Win32\GitHubStore.Platform.Win32.csproj", "{4C846E0B-FA5C-4A3C-ACC0-8D1260B6DCEB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitHubStore.Persistence", "src\GitHubStore.Persistence\GitHubStore.Persistence.csproj", "{3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitHubStore.SeedDb", "tools\GitHubStore.SeedDb\GitHubStore.SeedDb.csproj", "{3A0ECEE5-E580-45CB-A18D-C9995524971D}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GitHubStore.Core.Tests", "tests\GitHubStore.Core.Tests\GitHubStore.Core.Tests.csproj", "{013DB30A-C5FF-460C-ADF0-606B9A6887B8}"
 EndProject
 Global
@@ -42,6 +46,22 @@ Global
         {4C846E0B-FA5C-4A3C-ACC0-8D1260B6DCEB}.Release|x64.Build.0 = Release|Any CPU
         {4C846E0B-FA5C-4A3C-ACC0-8D1260B6DCEB}.Release|ARM64.ActiveCfg = Release|Any CPU
         {4C846E0B-FA5C-4A3C-ACC0-8D1260B6DCEB}.Release|ARM64.Build.0 = Release|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Debug|x64.ActiveCfg = Debug|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Debug|x64.Build.0 = Debug|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Debug|ARM64.ActiveCfg = Debug|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Debug|ARM64.Build.0 = Debug|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Release|x64.ActiveCfg = Release|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Release|x64.Build.0 = Release|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Release|ARM64.ActiveCfg = Release|Any CPU
+        {3EA7BBC0-AAA0-40CB-8061-95ACF0607BD5}.Release|ARM64.Build.0 = Release|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Debug|x64.ActiveCfg = Debug|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Debug|x64.Build.0 = Debug|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Debug|ARM64.ActiveCfg = Debug|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Debug|ARM64.Build.0 = Debug|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Release|x64.ActiveCfg = Release|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Release|x64.Build.0 = Release|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Release|ARM64.ActiveCfg = Release|Any CPU
+        {3A0ECEE5-E580-45CB-A18D-C9995524971D}.Release|ARM64.Build.0 = Release|Any CPU
         {013DB30A-C5FF-460C-ADF0-606B9A6887B8}.Debug|x64.ActiveCfg = Debug|Any CPU
         {013DB30A-C5FF-460C-ADF0-606B9A6887B8}.Debug|x64.Build.0 = Debug|Any CPU
         {013DB30A-C5FF-460C-ADF0-606B9A6887B8}.Debug|ARM64.ActiveCfg = Debug|Any CPU

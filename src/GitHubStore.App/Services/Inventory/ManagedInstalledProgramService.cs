@@ -51,6 +51,7 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
                 DisplayName = entry.DisplayName, DisplayVersion = entry.DisplayVersion,
                 InstallLocation = entry.InstallDirectory, Origin = RegistryOrigin.StoreInstall,
                 SourceKeyPath = entry.InstallId, StoreManagedRemoval = entry.StoreManagedRemoval,
+                InstalledAt = entry.InstalledAt,
                 // 启动器读取登记时已经核对过入口文件；这里原样传递，不重新推断。
                 Status = entry.Status,
                 CanRemoveRegistration = canRemoveRegistration,

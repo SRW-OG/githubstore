@@ -129,6 +129,19 @@ if ($isSelfContained) {
         throw 'The publish still requires an external .NET runtime.'
     }
 }
+# 3) 生成安装包内置的种子数据库（含软件目录），随安装文件一起交付；
+#    应用首次启动且用户数据目录尚无 githubstore.db 时采用它。
+$catalogFile = Join-Path $repository 'catalog\catalog.json'
+$seedTool = Join-Path $repository 'tools\GitHubStore.SeedDb\GitHubStore.SeedDb.csproj'
+if (Test-Path -LiteralPath $catalogFile -PathType Leaf) {
+    $seedDirectory = Join-Path $publishDirectory 'seed'
+    Write-Host '生成安装包种子数据库（catalog → githubstore.db）…'
+    & dotnet run --project $seedTool -c Release -p:NuGetAudit=false -- $catalogFile $seedDirectory
+    if ($LASTEXITCODE -ne 0) { throw "Seed database generation failed: $LASTEXITCODE" }
+    if (-not (Test-Path -LiteralPath (Join-Path $seedDirectory 'githubstore.db') -PathType Leaf)) {
+        throw 'Seed database was not produced.'
+    }
+}
 $installer = Join-Path $outputDirectory "GitHubStore-Setup-$Version-win-x64.exe"
 # Do not silently replace an already delivered installer.
 if (Test-Path -LiteralPath $installer) { throw "Installer already exists: $installer. Choose a new version or archive it first." }

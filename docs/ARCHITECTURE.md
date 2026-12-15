@@ -37,7 +37,7 @@ Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core�
 | 软件卡片 | 展示仓库事实与按需加载的实际图片；点击打开中文 README，下载、安装与 AI 助手在详情中操作 |
 | 趋势首页 | Trendshift 每日榜和 Star History 每周新增 Star 独立获取；失败显示带原统计日期的缓存或随包快照 |
 | 下载与安装 | HTTP、内嵌 aria2、可选 Xget 与代理；持久安装包缓存；ZIP、便携 EXE 与交互式 EXE/MSI 首次安装 |
-| 启动器与已安装 | 已安装页仍只展示本商店成功安装回执；启动器合并受管入口与用户添加的本地 EXE/`.lnk`/`.vbs`，支持分类、搜索、成功启动计数排序、刷新、启动与路径/参数属性；按 PE `Subsystem` 识别控制台程序并在所选 PowerShell（优先 Windows Terminal，回退控制台）中运行，可在设置配置 PowerShell 7；程序文件缺失/移动时右键可从启动器移除该登记（不删除文件）；已安装页对 EXE/MSI 安装显示最新版本并提供应用内升级（下载并运行新安装包）；不扫描系统全部软件，不创建桌面 `.lnk` |
+| 启动器与已安装 | 已安装页仍只展示本商店成功安装回执，并支持按名称或安装时间（最新优先）排序；启动器合并受管入口与用户添加的本地 EXE/`.lnk`/`.vbs`，支持分类、搜索、成功启动计数排序、刷新、启动与路径/参数属性；按 PE `Subsystem` 识别控制台程序并在所选 PowerShell（优先 Windows Terminal，回退控制台）中运行，可在设置配置 PowerShell 7；程序文件缺失/移动时右键可从启动器移除该登记（不删除文件）；已安装页对 EXE/MSI 安装显示最新版本并提供应用内升级（下载并运行新安装包）；不扫描系统全部软件，不创建桌面 `.lnk` |
 | 卸载 | 自行解包的安装按受管目录移除；第三方安装匹配并调用 Windows 注册卸载入口 |
 | AI | 中文 README、摘要、用途搜索、选包/版本解释、失败诊断、已安装问答和趋势点评；需用户配置模型 |
 | winget | 自动定位 Windows App Installer；静态精选、实时搜索、精确 ID 详情和独立交互式安装，不纳入商店受管安装登记 |
@@ -73,7 +73,7 @@ Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core�
 
 [同步服务](../src/GitHubStore.Core/Catalog/GitHubCatalogService.LibrarySync.cs) 使用设置中的 `CatalogLibraryUrl`；[默认设置](../src/GitHubStore.App/Services/Preferences/AppPreferences.cs) 指向本仓库 `catalog/catalog.json` 的 HTTPS Raw 地址，并默认开启启动后台同步。支持手动同步和本地展示后的后台同步；用户明确清空并保存地址后停止同步，不把主动退出恢复成默认地址。仅接受 HTTPS JSON，限 30 秒、8 MiB，完整解析校验后才原子更新目录，失败或取消保留旧目录。
 
-远端集合替换已同步/内置集合，删除记录保留；安装登记不参与合并。手动条目分两种处理：远端库未收录时整条保留；远端库已收录同一仓库时合并为一条并以远端条目为准（仓库元数据、策展说明、分类归属与策略都取远端，首次合并保留用户的描述覆盖与多分类选择；之后再次同步采用远端内容），手动标记随即取消，同步结果用 `MergedManualCount` 报告合并数量。当前每次下载全文件，没有 ETag。格式和维护见 [目录库说明](../catalog/README.md)。
+远端集合替换已同步/内置集合，删除记录保留；安装登记不参与合并。手动条目分两种处理：远端库未收录时整条保留；远端库已收录同一仓库时合并为一条并以远端条目为准（仓库元数据、策展说明、分类归属与策略都取远端，首次合并保留用户的描述覆盖与多分类选择；之后再次同步采用远端内容），手动标记随即取消，同步结果用 `MergedManualCount` 报告合并数量。目录与 API 缓存写入 `githubstore.db`（`catalog_*` 表）；远端库下载使用 `ETag`/`If-Modified-Since` 条件请求，未变化返回 304 时不重写缓存。另提供免 GitHub REST API 配额的版本探测（网页 `releases/latest` 重定向 / `releases.atom`），结果缓存于 `catalog_probe` 并带 TTL。格式和维护见 [目录库说明](../catalog/README.md)。
 
 ### README 与 AI 摘要
 
@@ -95,15 +95,15 @@ Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core�
 
 ### 应用启动器
 
-[ManagedAppLauncher](../src/GitHubStore.App/Services/Launcher/ManagedAppLauncher.cs) 读写 `managed-apps.json`，只接受 `Origin.Store`、`State.Done` 且具有真实来源绑定的安装回执；安装成功后登记并通知启动器刷新。[IManualAppLauncher](../src/GitHubStore.Core/Abstractions/ManualLauncherContracts.cs) / [ManualAppLauncher](../src/GitHubStore.App/Services/Launcher/ManualAppLauncher.cs) 独立读写 `manual-launcher.json`，仅登记用户选择的本地 EXE 或 `.lnk`。手动入口不成为安装回执、不授权更新或卸载；“移除”只撤入口，保留程序文件。两类入口均按保存的 ID 重读目标后启动，不使用界面快照中的任意路径。
+[ManagedAppLauncher](../src/GitHubStore.App/Services/Launcher/ManagedAppLauncher.cs) 读写 SQLite 数据库 `githubstore.db` 中的安装回执（首次启动把旧 `managed-apps.json` 一次性迁移入库并改名备份），只接受 `Origin.Store`、`State.Done` 且具有真实来源绑定的安装回执；安装成功后登记并通知启动器刷新。[IManualAppLauncher](../src/GitHubStore.Core/Abstractions/ManualLauncherContracts.cs) / [ManualAppLauncher](../src/GitHubStore.App/Services/Launcher/ManualAppLauncher.cs) 独立读写同一数据库中的手动入口表（旧 `manual-launcher.json` 同样一次性迁移并备份），仅登记用户选择的本地 EXE 或 `.lnk`。手动入口不成为安装回执、不授权更新或卸载；“移除”只撤入口，保留程序文件。两类入口均按保存的 ID 重读目标后启动，不使用界面快照中的任意路径。
 
 受管入口启动前校验安装根一级子目录内的 EXE、祖先重解析点及文件存在性；默认以 `UseShellExecute=false` 启动，工作目录为 EXE 所在目录。默认启动链观察 4 秒：观察期内非零退出返回失败；零退出允许单实例转交；仍存活则报告已启动。这只覆盖短期异常退出，不证明应用已完成初始化或之后持续运行。手动入口拒绝 UNC、非本地绝对路径、重解析点与不支持的文件类型，启动时检查可用性，通过 ShellExecute 启动；旧 `.lnk` 可继续交由 Shell 使用其目标与工作目录。带参数、自定义工作目录或提权的受管入口仍按回执固定目标，但改用 `UseShellExecute=true` 的选项启动链；提权使用 `runas`，UAC 取消返回取消结果。手动及受管选项启动链成功不等于通过受管默认启动链的 4 秒观察。参数直接交给目标程序，不经过 `cmd`。界面在启动期间阻止重叠点击。
 
-[LauncherProgramResolver](../src/GitHubStore.App/Services/Launcher/LauncherProgramResolver.cs) 把添加或重新选择的 EXE/`.lnk` 转为程序路径与参数：EXE 原样返回，快捷方式通过独立 STA 线程上的 `IShellLinkW.GetPath` / `GetArguments` 读取，不执行快捷方式，也不调用可能搜索目标或弹窗的 `Resolve`。嵌套快捷方式最多读取 8 层，拒绝循环、失效或不安全目标；参数按内层到外层顺序合并。新增手动项以及简化属性保存调用 `AddProgramAsync` / `UpdateProgramAsync`，将路径和参数在同一份 `manual-launcher.json` 中原子保存，写入失败保留原路径和原参数。重复目标路径忽略大小写，添加时保留既有配置，编辑时拒绝与其他入口重复。
+[LauncherProgramResolver](../src/GitHubStore.App/Services/Launcher/LauncherProgramResolver.cs) 把添加或重新选择的 EXE/`.lnk` 转为程序路径与参数：EXE 原样返回，快捷方式通过独立 STA 线程上的 `IShellLinkW.GetPath` / `GetArguments` 读取，不执行快捷方式，也不调用可能搜索目标或弹窗的 `Resolve`。嵌套快捷方式最多读取 8 层，拒绝循环、失效或不安全目标；参数按内层到外层顺序合并。新增手动项以及简化属性保存调用 `AddProgramAsync` / `UpdateProgramAsync`，将路径和参数在同一数据库事务中原子保存，写入失败保留原路径和原参数。重复目标路径忽略大小写，添加时保留既有配置，编辑时拒绝与其他入口重复。
 
-手动记录的 `Arguments` 可为 null：旧记录缺省或 null 时才从 `launcher-customizations.json` 的旧参数取值；显式空字符串表示清空参数，重载后也不会恢复旧值。旧 `.lnk` 进入属性框时先解析，保存后转换为目标 EXE 路径与合并参数，保留入口 ID、名称、分类、添加时间和计数。取消属性编辑不会迁移记录。清单采用串行读改写与临时文件原子替换，损坏或不可读清单不会被空清单覆盖。手动清单与自定义清单均使用 schema 1、各限 1 MiB；手动入口最多 512 条，自定义配置最多 4096 条，参数最多 8192 字符。
+手动记录的 `Arguments` 可为 null：旧记录缺省或 null 时才从启动器自定义表的旧参数取值；显式空字符串表示清空参数，重载后也不会恢复旧值。旧 `.lnk` 进入属性框时先解析，保存后转换为目标 EXE 路径与合并参数，保留入口 ID、名称、分类、添加时间和计数。取消属性编辑不会迁移记录。启动器数据以 SQLite 单事务整体替换写入，数据库损坏或不可读时如实报错，不会被空清单覆盖；手动入口最多 512 条，自定义配置最多 4096 条，参数最多 8192 字符。
 
-[LauncherCustomizationStore](../src/GitHubStore.App/Services/Launcher/LauncherCustomizationStore.cs) 将成功启动计数、受管入口的显示/分类覆盖及兼容启动选项保存在 `launcher-customizations.json`，不改安装回执或程序文件。[LauncherViewModel](../src/GitHubStore.App/ViewModels/LauncherViewModel.cs) 以 `(IsManual, EntryId)` 即“来源 + ID”隔离自定义配置、计数和热键，手动与受管同 ID 不串数据。只有服务返回 `Started=true` 才累计计数，失败与取消不累计；计数保存失败会提示，刷新中的旧快照不会覆盖刚完成的计数。分类优先依目录顺序展示，受管分类来自目录并兼容旧覆盖，手动分类来自添加时的记录，缺失归“其他”；组内按成功启动次数降序，再按名称、来源与 ID 稳定排序。搜索同时匹配名称与受管包 ID / 手动路径。
+[LauncherCustomizationStore](../src/GitHubStore.App/Services/Launcher/LauncherCustomizationStore.cs) 将成功启动计数、受管入口的显示/分类覆盖及兼容启动选项保存在数据库 `launcher_customizations` 表（旧 `launcher-customizations.json` 首次启动迁移入库），不改安装回执或程序文件。[LauncherViewModel](../src/GitHubStore.App/ViewModels/LauncherViewModel.cs) 以 `(IsManual, EntryId)` 即“来源 + ID”隔离自定义配置、计数和热键，手动与受管同 ID 不串数据。只有服务返回 `Started=true` 才累计计数，失败与取消不累计；计数保存失败会提示，刷新中的旧快照不会覆盖刚完成的计数。分类优先依目录顺序展示，受管分类来自目录并兼容旧覆盖，手动分类来自添加时的记录，缺失归“其他”；组内按成功启动次数降序，再按名称、来源与 ID 稳定排序。搜索同时匹配名称与受管包 ID / 手动路径。
 
 [当前界面](../src/GitHubStore.App/Views/LauncherView.xaml) 使用 128×128 DIP 方卡，显示图标和名称；Store 入口使用主题默认配色，手动入口用青色区分，旧自定义颜色仍优先生效。点击方卡或右键“启动”均走同一启动链；右键“属性”当前只展示程序路径与参数，手动路径可编辑或重新浏览 EXE/`.lnk`，受管路径只读，参数可编辑。添加入口仍可选择名称、分类并确认解析后的路径和参数，支持文件选择与拖放。名称、分类、自定义图标、颜色、工作目录、提权、热键和备注不再作为属性框中的可编辑字段，已有配置继续兼容保留；图标/颜色继续显示，工作目录、提权和参数继续参与启动，备注仍保存在兼容数据中。
 
@@ -119,7 +119,7 @@ Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core�
 
 [WingetService](../src/GitHubStore.App/Services/Winget/WingetService.cs) 通过统一工具管理器定位 CLI，各参数单独传入进程。详情命令为 `winget show --id <ID> --exact --source winget --accept-source-agreements --disable-interactivity --locale en-US`，限时 30 秒。[详情解析器](../src/GitHubStore.App/Services/Winget/WingetDetailsParser.cs) 要求输出标题中的包 ID 与请求匹配，兼容英文、中文字段及多行描述/发行说明，在安装器区段前停止；`--locale en-US` 选择清单内容语言，不保证 CLI 字段标签变成英文。
 
-用户点击“通过 winget 安装”后执行 `winget install --id <ID> --exact --source winget --accept-source-agreements --accept-package-agreements --interactive --disable-interactivity`。包 ID 先校验；同一应用进程内只允许一个后台安装请求，并发请求直接返回忙。保留原生安装向导，可能请求 UAC；不指定 `--location`、`--scope`、`--force` 或 `--silent`，不强制使用商店安装根，也不写 `managed-apps.json` 或商店安装流水，不复用 `packages-v1` 安装包缓存。
+用户点击“通过 winget 安装”后执行 `winget install --id <ID> --exact --source winget --accept-source-agreements --accept-package-agreements --interactive --disable-interactivity`。包 ID 先校验；同一应用进程内只允许一个后台安装请求，并发请求直接返回忙。保留原生安装向导，可能请求 UAC；不指定 `--location`、`--scope`、`--force` 或 `--silent`，不强制使用商店安装根，也不写安装回执数据库（`githubstore.db`）或商店安装流水，不复用 `packages-v1` 安装包缓存。
 
 安装进程限时 30 分钟；调用方取消会传播取消异常，[进程执行器](../src/GitHubStore.App/Services/Processes/ProcessRunner.cs) 在取消或超时时尝试终止其拥有的进程树。提权或脱离进程树的安装器可能继续，取消不保证回滚。仅进程正常退出且原始退出码为 `0`、`3010`、`1641` 时报告成功，后两者标记需要重启；其他非零 winget 状态不猜测映射为成功，不自动重启系统。界面提供不定进度状态和完成后的输出，输出清除 ANSI 控制序列并截取最多 8,000 字符；它不是实时日志或百分比进度。
 
@@ -164,12 +164,11 @@ winget 从当前用户注册的 Windows App Installer 定位，必要时用 Wind
 
 | 位置 | 含义 |
 |---|---|
-| 数据根 `settings.json` | 分区保存的设置；代理密码与 AI 密钥经 CurrentUser DPAPI 保护 |
-| 数据根 `github-catalog.json` | 目录元数据、手动仓库与删除记录，schema 2 |
-| 数据根 `managed-apps.json` | 商店成功安装回执、目录、受管入口与来源摘要；不是安全签名，手动入口不写入这里 |
-| 数据根 `manual-launcher.json` | 手动启动项的 ID、名称、路径、分类、添加时间与 nullable 参数；路径 + 参数同次原子保存，不授予安装所有权 |
-| 数据根 `launcher-customizations.json` | 按来源 + ID 隔离的成功启动计数、受管显示覆盖及旧图标/颜色/启动选项；不修改安装回执 |
-| 数据根 `ai-cache/` | README、翻译与摘要缓存，不含密钥 |
+| 数据根 `settings.json`（旧） | 分区保存的设置；代理密码与 AI 密钥经 CurrentUser DPAPI 保护。首次启动迁移到 `githubstore.db` 的 `app_settings` 表并改名为 `*.migrated-*.bak` |
+| 数据根 `github-catalog.json`（旧） | 目录元数据、手动仓库与删除记录，schema 2；首次启动一次性迁移到 `githubstore.db` 的 `catalog_*` 表并改名为 `*.migrated-*.bak` |
+| 数据根 `githubstore.db` | SQLite 数据库（WAL）。规范化表保存安装回执（`install_receipts` 及身份/来源/版本/指纹/快捷方式子表）、手动入口（`manual_apps`）、启动器自定义（`launcher_customizations`），应用设置（`app_settings`，负载为已 DPAPI 保护）、下载队列（`download_queue`）、AI 缓存（`ai_cache`），以及软件目录（`catalog_apps`、`catalog_state`）、API 缓存（`catalog_api_cache`）与版本探测（`catalog_probe`）；旧 `settings.json` / `managed-apps.json` / `manual-launcher.json` / `launcher-customizations.json` / `github-catalog.json` / `github-api-cache.json` / `download-queue.json` / `ai-cache/` 首次启动一次性迁移入库并改名为 `*.migrated-<时间>.bak` |
+| 数据根 `download-queue.json`（旧） | 下载队列任务文档；首次启动迁移到 `githubstore.db` 的 `download_queue` 表并备份 |
+| 数据根 `ai-cache/`（旧） | README、翻译与摘要缓存，不含密钥；首次启动批量迁移到 `githubstore.db` 的 `ai_cache` 表并把目录改名为 `ai-cache.migrated-*.bak` |
 | 数据根 `discovery-cache/` | 趋势源最近可用结果与原统计日期 |
 | 数据根 `tools/aria2/` | 已校验的内嵌组件，与下载缓存设置分开 |
 | 缓存根 `packages-v1/<完整URL的SHA256>/<文件名>` | 完整安装包、本地摘要回执、保留的无效旧包及未完成传输文件 |

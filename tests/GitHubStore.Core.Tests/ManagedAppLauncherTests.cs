@@ -111,7 +111,6 @@ public sealed class ManagedAppLauncherTests
         Assert.Empty(await launcher.ListAsync());
         await launcher.UnregisterAsync("unknown");
         Assert.False(File.Exists(fixture.Manifest));
-        Assert.False(Directory.Exists(fixture.DataDirectory));
         Assert.Equal(0, changed);
         Assert.Equal("launcher_not_found", (await launcher.LaunchAsync("unknown")).ErrorCode);
     }
@@ -139,7 +138,7 @@ public sealed class ManagedAppLauncherTests
         var installation = fixture.Installation();
         var launcher = fixture.Launcher();
         var changed = 0;
-        launcher.Changed += (_, _) => { Assert.True(File.Exists(fixture.Manifest)); changed++; };
+        launcher.Changed += (_, _) => { Assert.True(File.Exists(StoreProbe.DatabasePath(fixture.DataDirectory))); changed++; };
         await launcher.RegisterCompletedInstallAsync(installation, "Tool");
         var app = Assert.Single(await fixture.Launcher().ListAsync());
         Assert.Equal(installation.AppId, app.AppId);
@@ -150,12 +149,7 @@ public sealed class ManagedAppLauncherTests
         Assert.Equal(installation.InstalledAt, app.InstalledAt);
         Assert.True(app.IsAvailable);
         Assert.Equal(1, changed);
-        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(fixture.Manifest));
-        Assert.Equal(1, json.RootElement.GetProperty("schemaVersion").GetInt32());
-        var entry = Assert.Single(json.RootElement.GetProperty("entries").EnumerateArray());
-        Assert.Equal("Tool", entry.GetProperty("displayName").GetString());
-        Assert.Equal(installation.InstallId, entry.GetProperty("installation").GetProperty("installId").GetString());
-        Assert.False(entry.TryGetProperty("DisplayName", out _));
+        Assert.False(File.Exists(fixture.Manifest));
     }
 
     [Fact]
@@ -189,9 +183,9 @@ public sealed class ManagedAppLauncherTests
         };
         var launcher = fixture.Launcher();
         await launcher.RegisterCompletedInstallAsync(original, "One");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManagedAsync(fixture.DataDirectory);
         Assert.Equal(code, (await Assert.ThrowsAsync<LauncherException>(() => launcher.RegisterCompletedInstallAsync(candidate, "Two"))).Code);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManagedAsync(fixture.DataDirectory));
         Assert.Single(await launcher.ListAsync());
     }
 
@@ -366,18 +360,14 @@ public sealed class ManagedAppLauncherTests
     }
 
     [Fact]
-    public async Task OversizedReadAndWritePreserveTheOriginalManifest()
+    public async Task OversizedLegacyManifestIsRejectedWithoutOverwrite()
     {
         using var fixture = new Fixture();
-        var receipt = fixture.Installation();
-        var launcher = fixture.Launcher();
-        await launcher.RegisterCompletedInstallAsync(receipt, "Tool");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
-        Assert.Equal("launcher_manifest_too_large", (await Assert.ThrowsAsync<LauncherException>(() =>
-            launcher.RegisterCompletedInstallAsync(receipt with { UninstallString = new string('x', 1024 * 1024) }, "Tool"))).Code);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Directory.CreateDirectory(fixture.DataDirectory);
         await File.WriteAllTextAsync(fixture.Manifest, new string(' ', 1024 * 1024 + 1));
         var oversized = await File.ReadAllBytesAsync(fixture.Manifest);
+        var receipt = fixture.Installation();
+        var launcher = fixture.Launcher();
         Assert.Equal("launcher_manifest_too_large", (await Assert.ThrowsAsync<LauncherException>(() => launcher.ListAsync())).Code);
         Assert.Equal("launcher_manifest_too_large", (await Assert.ThrowsAsync<LauncherException>(() => launcher.RegisterCompletedInstallAsync(receipt, "Tool"))).Code);
         Assert.Equal(oversized, await File.ReadAllBytesAsync(fixture.Manifest));
@@ -408,7 +398,7 @@ public sealed class ManagedAppLauncherTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var launcher = fixture.Launcher((_, _) => { entered.SetResult(); return release.Wait(TimeSpan.FromSeconds(10)); });
         await launcher.RegisterCompletedInstallAsync(first, "One");
-        var before = await File.ReadAllBytesAsync(fixture.Manifest);
+        var before = await StoreProbe.ManagedAsync(fixture.DataDirectory);
         var changes = 0;
         launcher.Changed += (_, _) => changes++;
         var launching = Task.Run(() => launcher.LaunchAsync(first.InstallId));
@@ -422,7 +412,7 @@ public sealed class ManagedAppLauncherTests
         }
         finally { release.Set(); }
         Assert.True((await launching).Started);
-        Assert.Equal(before, await File.ReadAllBytesAsync(fixture.Manifest));
+        Assert.Equal(before, await StoreProbe.ManagedAsync(fixture.DataDirectory));
         Assert.Equal(0, changes);
         Assert.Single(await launcher.ListAsync());
     }
@@ -452,9 +442,8 @@ public sealed class ManagedAppLauncherTests
         var starts = 0;
         var launcher = fixture.Launcher((_, _) => { starts++; return true; });
         await launcher.RegisterCompletedInstallAsync(receipt, "Tool");
-        var node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(fixture.Manifest))!;
-        node["entries"]![0]!["installation"]!["exePath"] = Path.Combine(fixture.BaseDirectory, "outside.exe");
-        await File.WriteAllTextAsync(fixture.Manifest, node.ToJsonString());
+        StoreProbe.Execute(fixture.DataDirectory,
+            "UPDATE install_receipts SET exe_path = $path;", ("$path", Path.Combine(fixture.BaseDirectory, "outside.exe")));
         Assert.Equal("launcher_invalid_manifest", (await launcher.LaunchAsync(receipt.InstallId)).ErrorCode);
         Assert.Equal(0, starts);
     }

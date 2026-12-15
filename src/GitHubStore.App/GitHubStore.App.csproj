@@ -38,6 +38,7 @@
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.3.2" />
     <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers" Version="17.12.19" PrivateAssets="all" />
     <ProjectReference Include="..\GitHubStore.Core\GitHubStore.Core.csproj" />
+    <ProjectReference Include="..\GitHubStore.Persistence\GitHubStore.Persistence.csproj" />
     <ProjectReference Include="..\GitHubStore.Platform.Win32\GitHubStore.Platform.Win32.csproj" />
   </ItemGroup>
   <ItemGroup>

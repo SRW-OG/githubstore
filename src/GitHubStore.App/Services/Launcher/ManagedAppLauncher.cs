@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using GitHubStore.Core.Abstractions;
+using GitHubStore.Persistence;
 
 namespace GitHubStore.App.Services.Launcher;
 
@@ -25,8 +26,9 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
     private readonly string _fixedRoot;
     private readonly Func<string>? _installRootProvider;
     private string _root => _installRootProvider is null ? _fixedRoot : NormalizeLocalPath(_installRootProvider());
-    private readonly string _manifestPath;
+    private readonly IInstallReceiptStore _store;
     private readonly string _dataDirectory;
+    private readonly string _legacyPath;
     private readonly SemaphoreSlim _gate;
     private readonly Func<string, string, bool>? _processStarter;
     private readonly Func<ProcessStartInfo, bool>? _optionProcessStarter;
@@ -48,8 +50,9 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
         _fixedRoot = NormalizeLocalPath(installRoot ?? @"C:\githubapps");
         _installRootProvider = installRootProvider;
         _dataDirectory = Path.GetFullPath(dataDirectory);
-        _manifestPath = Path.Combine(_dataDirectory, "managed-apps.json");
-        _gate = Gates.GetOrAdd(_manifestPath, _ => new SemaphoreSlim(1, 1));
+        _legacyPath = Path.Combine(_dataDirectory, "managed-apps.json");
+        _store = new SqliteInstallReceiptStore(_dataDirectory);
+        _gate = Gates.GetOrAdd(_store.StorageKey, _ => new SemaphoreSlim(1, 1));
         _processStarter = processStarter;
     }
 
@@ -140,7 +143,7 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
                 if (entries[index].Installation.AppId == normalized.AppId) throw new LauncherException("launcher_duplicate_app");
                 if (SamePath(entries[index].Installation.TargetDir!, normalized.TargetDir!)) throw new LauncherException("launcher_duplicate_target");
             }
-            var updated = new Entry(displayName.Trim(), normalized);
+            var updated = new ManagedAppEntry(displayName.Trim(), normalized);
             var next = existing >= 0 ? entries.ToArray() : entries.Append(updated).ToArray();
             if (existing >= 0) next[existing] = updated;
             if (next.Length > MaximumEntries) throw new LauncherException("launcher_manifest_too_large");
@@ -201,7 +204,7 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
             ct.ThrowIfCancellationRequested();
             var next = entries.ToArray();
             // ExePath 已是规范化路径；其余字段原样保留，登记身份与元数据不受影响。
-            next[index] = new Entry(entries[index].DisplayName, existing with { ExePath = candidate });
+            next[index] = new ManagedAppEntry(entries[index].DisplayName, existing with { ExePath = candidate });
             await WriteAsync(next, ct).ConfigureAwait(false);
             changed = true;
         }
@@ -309,12 +312,34 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
     private bool HasPendingRecovery(string installId) =>
         GitHubStore.App.Services.Installation.PortableRecoveryState.RequiresRecovery(_dataDirectory, installId);
 
-    private async Task<Entry[]> ReadAsync(CancellationToken ct)
+    private async Task<ManagedAppEntry[]> ReadAsync(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         try
         {
-            await using var file = new FileStream(_manifestPath, FileMode.Open, FileAccess.Read,
+            // 首次启动：旧 managed-apps.json 存在且数据库尚无数据时，一次性迁移（校验沿用旧规则）。
+            if (!await _store.HasDataAsync(ct).ConfigureAwait(false) && File.Exists(_legacyPath))
+            {
+                var migrated = await ReadLegacyJsonAsync(ct).ConfigureAwait(false);
+                await _store.SaveAllAsync(migrated, ct).ConfigureAwait(false);
+                ArchiveLegacyFile();
+                return migrated;
+            }
+
+            var entries = (await _store.LoadAllAsync(ct).ConfigureAwait(false)).ToArray();
+            ValidateEntries(entries, ct);
+            return entries;
+        }
+        catch (AppStoreException ex) { throw TranslateRead(ex); }
+    }
+
+    /// <summary>读取旧 <c>managed-apps.json</c>（仅在首次迁移时调用），完整沿用原有的结构与校验口径。</summary>
+    private async Task<ManagedAppEntry[]> ReadLegacyJsonAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            await using var file = new FileStream(_legacyPath, FileMode.Open, FileAccess.Read,
                 FileShare.Read | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
             if (file.Length > MaximumManifestBytes) throw new LauncherException("launcher_manifest_too_large");
             using var buffer = new MemoryStream();
@@ -329,19 +354,7 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
             if (envelope is null || envelope.SchemaVersion != 1 || envelope.Entries is null)
                 throw new LauncherException("launcher_invalid_manifest");
             if (envelope.Entries.Length > MaximumEntries) throw new LauncherException("launcher_manifest_too_large");
-            var installIds = new HashSet<string>(StringComparer.Ordinal);
-            var appIds = new HashSet<AppId>();
-            var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in envelope.Entries)
-            {
-                ct.ThrowIfCancellationRequested();
-                if (entry is null || !ValidText(entry.DisplayName, 200)) throw new LauncherException("launcher_invalid_manifest");
-                InstallRecord normalized;
-                try { normalized = ValidateInstallation(entry.Installation); }
-                catch (LauncherException) { throw new LauncherException("launcher_invalid_manifest"); }
-                if (!installIds.Add(normalized.InstallId) || !appIds.Add(normalized.AppId) || !targets.Add(normalized.TargetDir!))
-                    throw new LauncherException("launcher_invalid_manifest");
-            }
+            ValidateEntries(envelope.Entries, ct);
             return envelope.Entries;
         }
         catch (FileNotFoundException) { return []; }
@@ -352,34 +365,59 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
         catch (IOException) { throw new LauncherException("launcher_read_failed"); }
     }
 
-    private async Task WriteAsync(Entry[] entries, CancellationToken ct)
+    private void ValidateEntries(ManagedAppEntry[] entries, CancellationToken ct)
     {
-        byte[] bytes;
-        try { bytes = JsonSerializer.SerializeToUtf8Bytes(new Envelope(1, entries), Json); }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException) { throw new LauncherException("launcher_invalid_installation"); }
-        if (bytes.Length > MaximumManifestBytes) throw new LauncherException("launcher_manifest_too_large");
-        ct.ThrowIfCancellationRequested();
-        var temporary = _manifestPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        if (entries.Length > MaximumEntries) throw new LauncherException("launcher_manifest_too_large");
+        var installIds = new HashSet<string>(StringComparer.Ordinal);
+        var appIds = new HashSet<AppId>();
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_manifestPath)!);
-            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 8192, FileOptions.Asynchronous | FileOptions.WriteThrough))
-            {
-                await stream.WriteAsync(bytes, ct).ConfigureAwait(false);
-                await stream.FlushAsync(ct).ConfigureAwait(false);
-            }
             ct.ThrowIfCancellationRequested();
-            File.Move(temporary, _manifestPath, overwrite: true);
-        }
-        catch (UnauthorizedAccessException) { throw new LauncherException("launcher_access_denied"); }
-        catch (IOException) { throw new LauncherException("launcher_write_failed"); }
-        finally
-        {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            if (entry is null || !ValidText(entry.DisplayName, 200)) throw new LauncherException("launcher_invalid_manifest");
+            InstallRecord normalized;
+            try { normalized = ValidateInstallation(entry.Installation); }
+            catch (LauncherException) { throw new LauncherException("launcher_invalid_manifest"); }
+            if (!installIds.Add(normalized.InstallId) || !appIds.Add(normalized.AppId) || !targets.Add(normalized.TargetDir!))
+                throw new LauncherException("launcher_invalid_manifest");
         }
     }
+
+    private void ArchiveLegacyFile()
+    {
+        try
+        {
+            var backup = _legacyPath + ".migrated-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            File.Move(_legacyPath, backup, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 迁移已提交，改名失败不影响数据 */ }
+    }
+
+    private async Task WriteAsync(ManagedAppEntry[] entries, CancellationToken ct)
+    {
+        if (entries.Length > MaximumEntries) throw new LauncherException("launcher_manifest_too_large");
+        ct.ThrowIfCancellationRequested();
+        try { await _store.SaveAllAsync(entries, ct).ConfigureAwait(false); }
+        catch (AppStoreException ex) { throw TranslateWrite(ex); }
+    }
+
+    private static LauncherException TranslateRead(AppStoreException ex) => ex.Code switch
+    {
+        AppStoreErrorCodes.Corrupt or AppStoreErrorCodes.InvalidRecord => new LauncherException("launcher_invalid_manifest"),
+        AppStoreErrorCodes.AccessDenied => new LauncherException("launcher_access_denied"),
+        _ => new LauncherException("launcher_read_failed"),
+    };
+
+    private static LauncherException TranslateWrite(AppStoreException ex) => ex.Code switch
+    {
+        AppStoreErrorCodes.DuplicateApp => new LauncherException("launcher_duplicate_app"),
+        AppStoreErrorCodes.DuplicateTarget => new LauncherException("launcher_duplicate_target"),
+        AppStoreErrorCodes.DuplicateInstallId => new LauncherException("launcher_duplicate_install_id"),
+        AppStoreErrorCodes.TooManyEntries => new LauncherException("launcher_manifest_too_large"),
+        AppStoreErrorCodes.AccessDenied => new LauncherException("launcher_access_denied"),
+        AppStoreErrorCodes.InvalidRecord or AppStoreErrorCodes.Corrupt => new LauncherException("launcher_invalid_installation"),
+        _ => new LauncherException("launcher_write_failed"),
+    };
 
     private InstallRecord ValidateInstallation(InstallRecord installation)
     {
@@ -530,6 +568,5 @@ public sealed class ManagedAppLauncher : IManagedAppLauncher
         }
     }
 
-    private sealed record Entry(string DisplayName, InstallRecord Installation);
-    private sealed record Envelope(int SchemaVersion, Entry[] Entries);
+    private sealed record Envelope(int SchemaVersion, ManagedAppEntry[] Entries);
 }

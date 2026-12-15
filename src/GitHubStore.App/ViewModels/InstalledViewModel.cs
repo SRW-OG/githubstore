@@ -6,6 +6,18 @@ using GitHubStore.Core.Abstractions;
 
 namespace GitHubStore.App.ViewModels;
 
+/// <summary>已安装列表的排序字段。</summary>
+public enum InstalledSortField
+{
+    /// <summary>按显示名称升序（当前默认）。</summary>
+    Name,
+    /// <summary>按安装时间降序（最新安装在前）。</summary>
+    InstalledAt,
+}
+
+/// <summary>排序下拉项：排序字段 + 当前语言下的显示名。</summary>
+public sealed record InstalledSortOption(InstalledSortField Field, string Label);
+
 /// <summary>
 /// 已安装列表的一行。公开属性只描述可展示、可操作的行状态；候选对象与失败码保留在行内，
 /// 防止筛选或切换选择时把一条安装的更新结论错配给另一条安装。
@@ -27,6 +39,13 @@ public sealed class InstalledProgramListItem : ObservableObject
     public string DisplayName => Program.DisplayName;
     public string Publisher => Program.Publisher ?? "—";
     public string CurrentVersion => Program.DisplayVersion ?? "—";
+
+    /// <summary>安装时间（仅本程序安装登记可用）；用于列表展示，并让“按安装时间排序”可被核对。</summary>
+    public string InstalledAtText => Program.InstalledAt is { } value
+        ? Text.Format("InstalledAddedAt",
+            value.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.CurrentCulture))
+        : string.Empty;
+    public bool HasInstalledAt => Program.InstalledAt is not null;
 
     /// <summary>
     /// 只有查到真实候选，或目录明确返回“没有候选”时才展示版本。
@@ -58,6 +77,9 @@ public sealed class InstalledProgramListItem : ObservableObject
         _canRollback = value;
         OnPropertyChanged(nameof(CanRollback));
     }
+
+    /// <summary>语言切换后刷新依赖本地化文案的展示字段。</summary>
+    internal void RefreshLocalizedText() => OnPropertyChanged(nameof(InstalledAtText));
 }
 
 /// <summary>展示安装库存；当前页面的数据源只提供本程序成功安装登记。</summary>
@@ -91,11 +113,15 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         _appInstall = appInstall;
         Text = text;
         Text.LanguageChanged += OnLanguageChanged;
+        RebuildSortOptions();
     }
 
     public LocalizationService Text { get; }
     public ObservableCollection<InstalledProgram> Programs { get; } = [];
     public ObservableCollection<InstalledProgramListItem> InstalledItems { get; } = [];
+    /// <summary>可选的排序方式（名称 / 安装时间），标签随语言切换重建。</summary>
+    public ObservableCollection<InstalledSortOption> SortOptions { get; } = [];
+    [ObservableProperty] private InstalledSortOption? _selectedSortOption;
     [ObservableProperty] private string _filter = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUninstall), nameof(CanRemoveRegistration), nameof(CanRepair),
@@ -357,18 +383,42 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
 
     partial void OnFilterChanged(string value) => ApplyFilter();
 
+    partial void OnSelectedSortOptionChanged(InstalledSortOption? value) => ApplyFilter();
+
+    /// <summary>按当前语言重建排序选项，尽量保留用户已经选择的排序字段。</summary>
+    private void RebuildSortOptions()
+    {
+        var previous = SelectedSortOption?.Field ?? InstalledSortField.Name;
+        SortOptions.Clear();
+        SortOptions.Add(new InstalledSortOption(InstalledSortField.Name, Text["InstalledSortByName"]));
+        SortOptions.Add(new InstalledSortOption(InstalledSortField.InstalledAt, Text["InstalledSortByInstalledAt"]));
+        var selected = SortOptions.FirstOrDefault(option => option.Field == previous) ?? SortOptions[0];
+        SelectedSortOption = selected;
+    }
+
     private void ApplyFilter()
     {
         if (_disposed) return;
         var query = Filter.Trim();
-        var matches = string.IsNullOrEmpty(query) ? _all : _all.Where(p =>
+        IEnumerable<InstalledProgram> matches = string.IsNullOrEmpty(query) ? _all : _all.Where(p =>
             p.DisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
             (p.Publisher?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false) ||
-            (p.InstallLocation?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false)).ToArray();
+            (p.InstallLocation?.Contains(query, StringComparison.CurrentCultureIgnoreCase) ?? false));
+        // 排序在筛选之后进行；安装时间最新优先，缺失时间的记录排在最后，其余按名称稳定排序。
+        var ordered = (SelectedSortOption?.Field ?? InstalledSortField.Name) switch
+        {
+            InstalledSortField.InstalledAt => matches
+                .OrderByDescending(p => p.InstalledAt ?? DateTimeOffset.MinValue)
+                .ThenBy(p => p.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(p => p.Id, StringComparer.Ordinal),
+            _ => matches
+                .OrderBy(p => p.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(p => p.Id, StringComparer.Ordinal),
+        };
         var previousId = SelectedProgram?.Id;
         Programs.Clear();
         InstalledItems.Clear();
-        foreach (var program in matches.Take(500))
+        foreach (var program in ordered.Take(500))
         {
             if (_disposed) return;
             Programs.Add(program);
@@ -385,8 +435,11 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
 
     private void OnLanguageChanged(object? sender, EventArgs args)
     {
-        if (!_disposed) RefreshAiLanguage();
-        if (!_disposed && !string.IsNullOrEmpty(StatusMessage) && !IsBusy)
+        if (_disposed) return;
+        RebuildSortOptions();
+        RefreshAiLanguage();
+        foreach (var item in InstalledItems) item.RefreshLocalizedText();
+        if (!string.IsNullOrEmpty(StatusMessage) && !IsBusy)
             StatusMessage = Text.Format("InstalledCount", _all.Count);
     }
 

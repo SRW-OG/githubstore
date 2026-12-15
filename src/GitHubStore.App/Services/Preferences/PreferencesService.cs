@@ -58,16 +58,18 @@ public sealed class PreferencesService
 
     private readonly string _filePath;
     private readonly ISecretProtector _secretProtector;
+    private readonly ISettingsStore? _store;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private AppPreferences _current = new();
     private bool _secretLoadFailed;
     private bool _hasInspectedStoredSecrets;
 
-    public PreferencesService(string filePath, ISecretProtector? secretProtector = null)
+    public PreferencesService(string filePath, ISecretProtector? secretProtector = null, ISettingsStore? store = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         _filePath = Path.GetFullPath(filePath);
         _secretProtector = secretProtector ?? new WindowsDpapiSecretProtector();
+        _store = store;
     }
 
     public string DataDirectory => Path.GetDirectoryName(_filePath)!;
@@ -84,14 +86,54 @@ public sealed class PreferencesService
         {
             ct.ThrowIfCancellationRequested();
             AppPreferences loaded;
+            var fromLegacyFile = false;
             try
             {
-                var json = await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false);
-                loaded = ReadPreferences(json);
+                string? json;
+                if (_store is not null)
+                {
+                    json = await _store.ReadAsync(ct).ConfigureAwait(false);
+                    if (json is null && File.Exists(_filePath))
+                    {
+                        json = await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false);
+                        fromLegacyFile = true;
+                    }
+                }
+                else
+                {
+                    json = File.Exists(_filePath)
+                        ? await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false) : null;
+                }
+
+                if (json is null)
+                {
+                    loaded = new AppPreferences();
+                    Error = null;
+                    ErrorDetail = null;
+                }
+                else
+                {
+                    loaded = ReadPreferences(json);
+                    Error = null;
+                    ErrorDetail = null;
+                    if (fromLegacyFile && _store is not null)
+                    {
+                        // 旧 settings.json 一次性迁移：写入已受 DPAPI 保护的负载，并备份原文件。
+                        try
+                        {
+                            var persisted = BuildPersisted(loaded);
+                            await _store.WriteAsync(persisted.ToJsonString(JsonOptions), ct).ConfigureAwait(false);
+                            ArchiveLegacySettingsFile();
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            Error = "SettingsSaveFailed";
+                            ErrorDetail = ex.Message;
+                        }
+                    }
+                }
                 _secretLoadFailed = false;
                 _hasInspectedStoredSecrets = true;
-                Error = null;
-                ErrorDetail = null;
             }
             catch (FileNotFoundException)
             {
@@ -123,7 +165,7 @@ public sealed class PreferencesService
                 Error = "SettingsInvalidFile";
                 ErrorDetail = ex.Message;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppStoreException or InvalidOperationException)
             {
                 loaded = new AppPreferences();
                 Error = "SettingsLoadFailed";
@@ -151,15 +193,21 @@ public sealed class PreferencesService
         try
         {
             ct.ThrowIfCancellationRequested();
-            if (!_hasInspectedStoredSecrets && File.Exists(_filePath))
+            if (!_hasInspectedStoredSecrets)
             {
                 try
                 {
-                    var existing = JsonNode.Parse(await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false)) as JsonObject;
-                    if (existing?.ContainsKey("protectedProxyPassword") == true
-                        || existing?.ContainsKey("protectedAiApiKey") == true || existing?.ContainsKey("aiApiKey") == true
-                        || existing?.ContainsKey("protectedGitHubToken") == true)
-                        _ = ReadPreferences(existing.ToJsonString());
+                    var storedJson = _store is not null
+                        ? await _store.ReadAsync(ct).ConfigureAwait(false)
+                        : (File.Exists(_filePath) ? await File.ReadAllTextAsync(_filePath, ct).ConfigureAwait(false) : null);
+                    if (storedJson is not null)
+                    {
+                        var existing = JsonNode.Parse(storedJson) as JsonObject;
+                        if (existing?.ContainsKey("protectedProxyPassword") == true
+                            || existing?.ContainsKey("protectedAiApiKey") == true || existing?.ContainsKey("aiApiKey") == true
+                            || existing?.ContainsKey("protectedGitHubToken") == true)
+                            _ = ReadPreferences(existing.ToJsonString());
+                    }
                     _hasInspectedStoredSecrets = true;
                 }
                 catch (CryptographicException)
@@ -171,64 +219,29 @@ public sealed class PreferencesService
             if (_secretLoadFailed)
                 throw new CryptographicException("The existing saved credentials must be successfully decrypted before settings can be saved.");
 
-            // Complete protection before creating a directory or a temporary file.
-            var persisted = JsonSerializer.SerializeToNode(normalized, JsonOptions)!.AsObject();
-            if (!string.IsNullOrEmpty(normalized.ProxyPassword))
+            // Complete protection before touching storage.
+            var persisted = BuildPersisted(normalized);
+            if (_store is not null)
             {
-                try
-                {
-                    var protectedPassword = _secretProtector.Protect(normalized.ProxyPassword);
-                    if (string.IsNullOrEmpty(protectedPassword))
-                        throw new CryptographicException("The protector returned an empty credential.");
-                    persisted["protectedProxyPassword"] = protectedPassword;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    // A protector error may contain sensitive input; never surface its message.
-                    throw new CryptographicException("Proxy credentials could not be protected.");
-                }
+                await _store.WriteAsync(persisted.ToJsonString(JsonOptions), ct).ConfigureAwait(false);
+                temporaryFile = null;
             }
-            if (!string.IsNullOrEmpty(normalized.AiApiKey))
+            else
             {
-                try
+                var directory = Path.GetDirectoryName(_filePath)!;
+                Directory.CreateDirectory(directory);
+                temporaryFile = Path.Combine(directory, $".{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp");
+                await using (var stream = new FileStream(temporaryFile, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
                 {
-                    var protectedKey = _secretProtector.Protect(normalized.AiApiKey);
-                    if (string.IsNullOrEmpty(protectedKey))
-                        throw new CryptographicException("The protector returned an empty credential.");
-                    persisted["protectedAiApiKey"] = protectedKey;
+                    await JsonSerializer.SerializeAsync(stream, persisted, JsonOptions, ct).ConfigureAwait(false);
+                    await stream.FlushAsync(ct).ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    throw new CryptographicException("AI credentials could not be protected.");
-                }
+                ct.ThrowIfCancellationRequested();
+                // Temp and destination share a directory/volume; publish only a complete file.
+                File.Move(temporaryFile, _filePath, overwrite: true);
+                temporaryFile = null;
             }
-            if (!string.IsNullOrEmpty(normalized.GitHubToken))
-            {
-                try
-                {
-                    var protectedToken = _secretProtector.Protect(normalized.GitHubToken);
-                    if (string.IsNullOrEmpty(protectedToken))
-                        throw new CryptographicException("The protector returned an empty credential.");
-                    persisted["protectedGitHubToken"] = protectedToken;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    throw new CryptographicException("GitHub credentials could not be protected.");
-                }
-            }
-            var directory = Path.GetDirectoryName(_filePath)!;
-            Directory.CreateDirectory(directory);
-            temporaryFile = Path.Combine(directory, $".{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp");
-            await using (var stream = new FileStream(temporaryFile, FileMode.CreateNew, FileAccess.Write,
-                FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
-            {
-                await JsonSerializer.SerializeAsync(stream, persisted, JsonOptions, ct).ConfigureAwait(false);
-                await stream.FlushAsync(ct).ConfigureAwait(false);
-            }
-            ct.ThrowIfCancellationRequested();
-            // Temp and destination share a directory/volume; publish only a complete file.
-            File.Move(temporaryFile, _filePath, overwrite: true);
-            temporaryFile = null;
             changed = Current != normalized;
             Volatile.Write(ref _current, normalized);
             _hasInspectedStoredSecrets = true;
@@ -243,7 +256,7 @@ public sealed class PreferencesService
                 : "Saved credentials could not be protected. The previous settings file is preserved.";
             throw;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppStoreException or InvalidOperationException)
         {
             Error = "SettingsSaveFailed";
             ErrorDetail = ex.Message;
@@ -262,6 +275,67 @@ public sealed class PreferencesService
             _gate.Release();
         }
         if (changed) NotifyChanged();
+    }
+
+    /// <summary>构造持久化负载：明文密钥在此完成 DPAPI 保护，调用方只会看到受保护字段。</summary>
+    private JsonObject BuildPersisted(AppPreferences preferences)
+    {
+        var persisted = JsonSerializer.SerializeToNode(preferences, JsonOptions)!.AsObject();
+        if (!string.IsNullOrEmpty(preferences.ProxyPassword))
+        {
+            try
+            {
+                var protectedPassword = _secretProtector.Protect(preferences.ProxyPassword);
+                if (string.IsNullOrEmpty(protectedPassword))
+                    throw new CryptographicException("The protector returned an empty credential.");
+                persisted["protectedProxyPassword"] = protectedPassword;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A protector error may contain sensitive input; never surface its message.
+                throw new CryptographicException("Proxy credentials could not be protected.");
+            }
+        }
+        if (!string.IsNullOrEmpty(preferences.AiApiKey))
+        {
+            try
+            {
+                var protectedKey = _secretProtector.Protect(preferences.AiApiKey);
+                if (string.IsNullOrEmpty(protectedKey))
+                    throw new CryptographicException("The protector returned an empty credential.");
+                persisted["protectedAiApiKey"] = protectedKey;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new CryptographicException("AI credentials could not be protected.");
+            }
+        }
+        if (!string.IsNullOrEmpty(preferences.GitHubToken))
+        {
+            try
+            {
+                var protectedToken = _secretProtector.Protect(preferences.GitHubToken);
+                if (string.IsNullOrEmpty(protectedToken))
+                    throw new CryptographicException("The protector returned an empty credential.");
+                persisted["protectedGitHubToken"] = protectedToken;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                throw new CryptographicException("GitHub credentials could not be protected.");
+            }
+        }
+        return persisted;
+    }
+
+    private void ArchiveLegacySettingsFile()
+    {
+        try
+        {
+            if (!File.Exists(_filePath)) return;
+            var backup = _filePath + ".migrated-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            File.Move(_filePath, backup, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 已入库，改名失败不影响使用 */ }
     }
 
     private AppPreferences ReadPreferences(string json)

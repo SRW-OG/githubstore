@@ -17,29 +17,15 @@
                     VerticalAlignment="Center" AutomationProperties.AutomationId="RefreshCatalogButton" />
         </Grid>
         <Grid Grid.Row="1" ColumnSpacing="10" Height="40">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="{Binding Text[SearchPlaceholder]}"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             QueryIcon="Find" QuerySubmitted="OnSearchSubmitted" VerticalAlignment="Stretch"
                             AutomationProperties.Name="{Binding Text[SearchName]}" />
-            <Button Grid.Column="1" Content="{Binding SearchWithAiLabel}" Command="{Binding SearchWithAiCommand}"
-                    ToolTipService.ToolTip="{Binding SearchWithAiHint}" VerticalAlignment="Stretch"
-                    AutomationProperties.AutomationId="AiCatalogSearchButton" />
-            <ComboBox x:Name="SortSelector" Grid.Column="2" SelectionChanged="OnSortChanged" MinWidth="144"
+            <ComboBox x:Name="SortSelector" Grid.Column="1" SelectionChanged="OnSortChanged" MinWidth="144"
                       VerticalAlignment="Stretch" AutomationProperties.Name="{Binding Text[Sort]}" />
         </Grid>
         <StackPanel x:Name="SearchFeedbackPanel" Grid.Row="2" Spacing="6" Visibility="Collapsed">
-            <Grid ColumnSpacing="10">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding AssistantSearchStatus}" TextWrapping="Wrap" MaxLines="2" IsTextSelectionEnabled="True"
-                           VerticalAlignment="Center" AutomationProperties.AutomationId="AiCatalogSearchStatus" />
-                <Button Grid.Column="1" Content="{Binding CancelAssistantLabel}" Command="{Binding CancelAssistantSearchCommand}"
-                        Visibility="{Binding IsAssistantSearchBusy, Converter={StaticResource BooleanToVisibility}}"
-                        AutomationProperties.AutomationId="CancelAiCatalogSearchButton" />
-            </Grid>
-            <ProgressBar IsIndeterminate="True" Visibility="{Binding IsAssistantSearchBusy, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding AssistantSearchError}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AutomationId="AiCatalogSearchError" />
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
                        Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
         </StackPanel>

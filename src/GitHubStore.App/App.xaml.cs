@@ -33,6 +33,9 @@ public partial class App : Application
         StartupDiagnostics.Log("OnLaunched start.");
         try
         {
+            // 安装包内置的种子数据库（含软件目录）：仅在用户数据目录尚无数据库时采用。
+            if (SeedDatabaseBootstrap.AdoptIfNeeded(ServiceRegistration.DataDirectory))
+                StartupDiagnostics.Log("Seed database adopted on first launch.");
             _services = ServiceRegistration.CreateProvider();
             StartupDiagnostics.Log("DI provider created.");
             // 上次升级若在切换途中中断，必须在读取任何安装记录之前先恢复旧版本，

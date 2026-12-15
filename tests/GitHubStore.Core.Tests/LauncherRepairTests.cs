@@ -25,7 +25,7 @@ public sealed class LauncherRepairTests : IDisposable
         var starts = 0;
         var launcher = new ManagedAppLauncher(Data, Root, (_, _) => { starts++; return true; });
         var receipt = await RegisterAsync(launcher, "Tool.exe");
-        var originalManifest = await File.ReadAllBytesAsync(Path.Combine(Data, "managed-apps.json"));
+        var originalReceipt = await launcher.GetAsync(receipt.InstallId);
         var journal = GitHubStore.App.Services.Installation.PortableRecoveryState.JournalPath(Data, receipt.InstallId);
         Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
         await File.WriteAllTextAsync(journal, "corrupt or legacy recovery data");
@@ -39,7 +39,7 @@ public sealed class LauncherRepairTests : IDisposable
         Assert.Equal("launcher_recovery_required", unregister.Code);
         Assert.Equal(0, starts);
         Assert.NotNull(await launcher.GetAsync(receipt.InstallId));
-        Assert.Equal(originalManifest, await File.ReadAllBytesAsync(Path.Combine(Data, "managed-apps.json")));
+        Assert.Equal(originalReceipt, await launcher.GetAsync(receipt.InstallId));
         var inventory = Assert.Single(await new ManagedInstalledProgramService(launcher).ScanAsync());
         Assert.Equal(InstalledStatus.RecoveryRequired, inventory.Status);
         Assert.False(inventory.CanUninstall);
@@ -145,7 +145,7 @@ public sealed class LauncherRepairTests : IDisposable
     {
         var launcher = new ManagedAppLauncher(Data, Root, (_, _) => true);
         await RegisterAsync(launcher, "Tool.exe");
-        await File.WriteAllTextAsync(Path.Combine(Data, "managed-apps.json"), " not json");
+        StoreProbe.CorruptDatabase(Data);
 
         // 索引不可读必须抛出，让调用方显示“无法核对”，而不是空列表。
         await Assert.ThrowsAsync<LauncherException>(() => launcher.ListAsync());
@@ -199,7 +199,7 @@ public sealed class LauncherRepairTests : IDisposable
     {
         var launcher = new ManagedAppLauncher(Data, Root, (_, _) => true);
         await RegisterAsync(launcher, "Tool.exe");
-        await File.WriteAllTextAsync(Path.Combine(Data, "managed-apps.json"), " not json");
+        StoreProbe.CorruptDatabase(Data);
 
         var service = new ManagedInstalledProgramService(launcher);
         // 索引不可读时没有可核对的登记，修复必须拒绝，且不能凭空创建记录。
@@ -210,7 +210,7 @@ public sealed class LauncherRepairTests : IDisposable
         }, Path.Combine(Target, "Tool.exe"));
 
         Assert.False(result.Started);
-        Assert.Equal(" not json", await File.ReadAllTextAsync(Path.Combine(Data, "managed-apps.json")));
+        Assert.False(File.Exists(Path.Combine(Data, "managed-apps.json")));
     }
 
     private async Task<InstallRecord> RegisterAsync(ManagedAppLauncher launcher, string executable,

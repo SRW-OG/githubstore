@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GitHubStore.App.Services.Preferences;
+using GitHubStore.Core.Abstractions;
 using CatalogApp = GitHubStore.Core.Abstractions.App;
 
 namespace GitHubStore.App.Services.Ai;
@@ -32,20 +33,23 @@ public sealed class ChineseReadmeService : IChineseReadmeService
     private readonly IAiClient _client;
     private readonly PreferencesService _preferences;
     private readonly string _directory;
+    private readonly IAiCacheStore? _cacheStore;
 
-    public ChineseReadmeService(IReadmeSummaryService readme, IAiClient client, PreferencesService preferences, string dataDirectory)
+    public ChineseReadmeService(IReadmeSummaryService readme, IAiClient client, PreferencesService preferences, string dataDirectory,
+        IAiCacheStore? cacheStore = null)
     {
         _readme = readme;
         _client = client;
         _preferences = preferences;
         _directory = Path.Combine(Path.GetFullPath(dataDirectory), "ai-cache", "chinese-readme");
+        _cacheStore = cacheStore;
     }
     public bool IsConfigured => _client.IsConfigured;
 
     public async Task<ChineseReadmeDocument?> GetCachedAsync(CatalogApp app, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        var source = await ReadAsync<Source>(SourcePath(app), ct).ConfigureAwait(false);
+        var source = await ReadAsync<Source>(SourceKey(app), ct).ConfigureAwait(false);
         if (!ValidSource(source, app)) return null;
         var settings = _preferences.Current;
         var translated = await ReadTranslationAsync(app, source!, settings, ct).ConfigureAwait(false);
@@ -65,7 +69,7 @@ public sealed class ChineseReadmeService : IChineseReadmeService
             original.SourceUrl.Scheme != "https" || !string.IsNullOrEmpty(original.SourceUrl.UserInfo))
             throw new AiSummaryException("readme_invalid");
         var source = new Source(Identity(app), original.Markdown, Hash(original.Markdown), original.SourceUrl);
-        await WriteAsync(SourcePath(app), source, ct).ConfigureAwait(false);
+        await WriteAsync(SourceKey(app), source, ct).ConfigureAwait(false);
         if (!force && await ReadTranslationAsync(app, source, settings, ct).ConfigureAwait(false) is { } cached)
             return cached with { FromCache = true };
         if (!_client.IsConfigured)
@@ -102,14 +106,14 @@ public sealed class ChineseReadmeService : IChineseReadmeService
             source.Markdown, source.Url, InputTruncated: truncated, Notice: notice);
         ct.ThrowIfCancellationRequested();
         // A complete document is published only after all chunks pass placeholder validation.
-        await WriteAsync(TranslationPath(app, source, settings), new Translation(source.Identity, source.Sha,
+        await WriteAsync(TranslationKey(app, source, settings), new Translation(source.Identity, source.Sha,
             Configuration(settings), PromptVersion, document), ct).ConfigureAwait(false);
         return document;
     }
 
     private async Task<ChineseReadmeDocument?> ReadTranslationAsync(CatalogApp app, Source source, AppPreferences settings, CancellationToken ct)
     {
-        var cached = await ReadAsync<Translation>(TranslationPath(app, source, settings), ct).ConfigureAwait(false);
+        var cached = await ReadAsync<Translation>(TranslationKey(app, source, settings), ct).ConfigureAwait(false);
         return cached is { Document.IsTranslated: true } && cached.Identity == Identity(app) && cached.SourceSha == source.Sha
             && cached.Configuration == Configuration(settings) && cached.Prompt == PromptVersion
             && cached.Document.OriginalMarkdown == source.Markdown && cached.Document.SourceUrl == source.Url
@@ -124,9 +128,10 @@ public sealed class ChineseReadmeService : IChineseReadmeService
     private static string Identity(CatalogApp app) => $"{app.Id}|{app.Owner.ToLowerInvariant()}/{app.Repo.ToLowerInvariant()}";
     private static string Configuration(AppPreferences settings) =>
         $"{(OpenAiClient.TryEndpoint(settings.AiEndpoint, out var endpoint) ? endpoint!.AbsoluteUri : "unconfigured")}|{settings.AiModel.Trim()}|zh-CN";
-    private string SourcePath(CatalogApp app) => Path.Combine(_directory, "source-" + Hash(Identity(app)) + ".json");
-    private string TranslationPath(CatalogApp app, Source source, AppPreferences settings) =>
-        Path.Combine(_directory, "translation-" + Hash($"{Identity(app)}|{source.Sha}|{Configuration(settings)}|{PromptVersion}") + ".json");
+    private string SourceKey(CatalogApp app) => "ai-cache/chinese-readme/source-" + Hash(Identity(app));
+    private string TranslationKey(CatalogApp app, Source source, AppPreferences settings) =>
+        "ai-cache/chinese-readme/translation-" + Hash($"{Identity(app)}|{source.Sha}|{Configuration(settings)}|{PromptVersion}");
+    private string LegacyPath(string key) => Path.Combine(_directory, key[(key.LastIndexOf('/') + 1)..] + ".json");
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
     private sealed record Source(string Identity, string Markdown, string Sha, Uri Url);
     private sealed record Translation(string Identity, string SourceSha, string Configuration, string Prompt, ChineseReadmeDocument Document);
@@ -186,31 +191,48 @@ public sealed class ChineseReadmeService : IChineseReadmeService
     private static void Report(IProgress<ChineseReadmeProgress>? progress, int done, int total)
     { try { progress?.Report(new(done, total)); } catch (Exception) { /* Observers do not own translation. */ } }
 
-    private async Task<T?> ReadAsync<T>(string path, CancellationToken ct) where T : class
+    private async Task<T?> ReadAsync<T>(string key, CancellationToken ct) where T : class
     {
         try
         {
+            if (_cacheStore is not null)
+            {
+                var json = await _cacheStore.ReadAsync(key, ct).ConfigureAwait(false);
+                return json is null ? null : JsonSerializer.Deserialize<T>(json, Json);
+            }
+            var path = LegacyPath(key);
             if (!File.Exists(path) || new FileInfo(path).Length > MaximumCacheBytes) return null;
             return JsonSerializer.Deserialize<T>(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false), Json);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException
+            or AppStoreException or InvalidOperationException) { return null; }
     }
-    private static async Task WriteAsync<T>(string path, T value, CancellationToken ct)
+    private async Task WriteAsync<T>(string key, T value, CancellationToken ct)
     {
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(value, Json), ct).ConfigureAwait(false);
-            ct.ThrowIfCancellationRequested();
-            File.Move(temporary, path, true);
+            if (_cacheStore is not null)
+            {
+                await _cacheStore.WriteAsync(key, JsonSerializer.Serialize(value, Json), ct).ConfigureAwait(false);
+                return;
+            }
+            var path = LegacyPath(key);
+            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(value, Json), ct).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                File.Move(temporary, path, true);
+            }
+            finally
+            {
+                try { if (File.Exists(temporary)) File.Delete(temporary); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Successful results remain usable without cache. */ }
-        finally
-        {
-            try { if (File.Exists(temporary)) File.Delete(temporary); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or AppStoreException or InvalidOperationException)
+        { /* Successful results remain usable without cache. */ }
     }
 }
 

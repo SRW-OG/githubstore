@@ -54,6 +54,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
 
 [Files]
+; 发布目录已包含主程序与本机运行库；build-installer.ps1 还会在这里生成 seed\githubstore.db
+; （含软件目录的种子数据库），由 recursesubdirs 一并装入 {app}\seed，首次启动自动采用。
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]

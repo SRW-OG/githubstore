@@ -27,6 +27,9 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
     private readonly TimeSpan _refreshThrottle;
     private readonly string _cachePath;
     private readonly string _apiCachePath;
+    private readonly ICatalogDatabase? _database;
+    private string? _libraryETag;
+    private DateTimeOffset? _libraryLastModified;
     private readonly SemaphoreSlim _gate = new(1, 1);
     // 近期 releases/tags 响应：键为请求 path，值保留 ETag 与原始正文，用于条件请求与本地缓存。
     private readonly Dictionary<string, ApiCacheEntry> _apiCache = new(StringComparer.Ordinal);
@@ -39,7 +42,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
     private bool _initialized;
 
     public GitHubCatalogService(HttpClient httpClient, string dataDirectory, bool includeCuratedSeed = false,
-        Func<string?>? tokenProvider = null, TimeSpan? refreshThrottle = null)
+        Func<string?>? tokenProvider = null, TimeSpan? refreshThrottle = null, ICatalogDatabase? database = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         ArgumentException.ThrowIfNullOrWhiteSpace(dataDirectory);
@@ -48,6 +51,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         _tokenProvider = tokenProvider;
         // 组合根显式传入生产间隔；直接构造（含测试）默认不额外等待，避免无谓的批量延时。
         _refreshThrottle = refreshThrottle ?? TimeSpan.Zero;
+        _database = database;
         _cachePath = Path.Combine(Path.GetFullPath(dataDirectory), "github-catalog.json");
         _apiCachePath = Path.Combine(Path.GetFullPath(dataDirectory), "github-api-cache.json");
     }
@@ -61,79 +65,61 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         try
         {
             if (_initialized) return;
-            LoadApiCache();
+            await LoadApiCacheAsync(ct).ConfigureAwait(false);
             var seeds = await ReadSeedAsync(ct).ConfigureAwait(false);
             var entries = seeds;
             var suppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             HashSet<string>? libraryKeys = null;
             var manualKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(_cachePath))
+            var migratedFromLegacyFile = false;
+
+            // 优先从 SQLite 快照恢复；没有快照时再读旧 JSON 文件并迁移入库。
+            LoadedState? loaded = null;
+            if (_database is not null)
+            {
+                var snapshot = await _database.LoadSnapshotAsync(ct).ConfigureAwait(false);
+                if (snapshot is not null)
+                {
+                    loaded = new LoadedState(2, snapshot.Entries.ToArray(), snapshot.SuppressedRepositoryKeys.ToArray(),
+                        snapshot.LibraryRepositoryKeys?.ToArray(), snapshot.ManualRepositoryKeys.ToArray(),
+                        snapshot.LibraryETag, snapshot.LibraryLastModified);
+                }
+            }
+            if (loaded is null && File.Exists(_cachePath))
             {
                 try
                 {
-                    var info = new FileInfo(_cachePath);
-                    if (info.Length > MaximumJsonBytes) throw new JsonException("Cache too large.");
-                    var json = await File.ReadAllTextAsync(_cachePath, ct).ConfigureAwait(false);
-                    var cache = JsonSerializer.Deserialize<CacheEnvelope>(json, CacheJson);
-                    if (cache is null || cache.SchemaVersion is not (1 or 2) || cache.Entries is null
-                        || cache.SchemaVersion == 2 && cache.SuppressedRepositoryKeys is null)
-                        throw new JsonException("Invalid cache schema.");
-                    ValidateEntries(cache.Entries);
-                    var restoredSuppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    if (cache.SchemaVersion == 2)
-                    {
-                        foreach (var key in cache.SuppressedRepositoryKeys!)
-                        {
-                            if (key is null || RepositoryAddress.Parse(key).Key != key.ToLowerInvariant()
-                                || !restoredSuppressed.Add(key)) throw new JsonException("Invalid suppressed repository key.");
-                        }
-                        if (cache.Entries.Any(e => restoredSuppressed.Contains(RepositoryKey(e.App))))
-                            throw new JsonException("A repository cannot be present and suppressed.");
-                    }
-                    else if (!cache.Entries.Any(e => RepositoryKey(e.App) == "microsoft/powertoys"))
-                    {
-                        // Version 1 had exactly one built-in repository. Only its absence proves a previous deletion.
-                        restoredSuppressed.Add("microsoft/powertoys");
-                    }
-                    if (cache.LibraryRepositoryKeys is not null)
-                    {
-                        libraryKeys = ValidateMembershipKeys(cache.LibraryRepositoryKeys);
-                        if (cache.ManualRepositoryKeys is null) throw new JsonException("Missing manual membership.");
-                    }
-                    // Cached curated entries follow the current bundled selection; manual repositories remain user data.
-                    var restored = cache.Entries
-                        .Where(entry => libraryKeys is not null || cache.ManualRepositoryKeys?.Contains(RepositoryKey(entry.App), StringComparer.OrdinalIgnoreCase) == true
-                            || !_includeCuratedSeed || entry.Curation is null
-                            || seeds.Any(seed => string.Equals(RepositoryKey(seed.App), RepositoryKey(entry.App), StringComparison.OrdinalIgnoreCase)))
-                        .Select(entry => entry with
-                    {
-                        App = entry.App with { Stale = true, Description = entry.DescriptionOverride ?? entry.App.Description },
-                        Capability = null, Install = null, Summary = null,
-                    }).ToArray();
-                    entries = _includeCuratedSeed && libraryKeys is null
-                        ? restored.Concat(seeds.Where(seed => !restoredSuppressed.Contains(RepositoryKey(seed.App))
-                            && !restored.Any(entry => string.Equals(RepositoryKey(entry.App), RepositoryKey(seed.App), StringComparison.OrdinalIgnoreCase)))).ToArray()
-                        : restored;
-                    if (_includeCuratedSeed && libraryKeys is null)
-                        entries = entries.Select(entry => AttachCuration(entry, seeds, false)).ToArray();
-                    manualKeys = cache.ManualRepositoryKeys is not null
-                        ? ValidateMembershipKeys(cache.ManualRepositoryKeys)
-                        : restored.Where(e => !seeds.Any(seed => RepositoryKey(seed.App) == RepositoryKey(e.App)))
-                            .Select(e => RepositoryKey(e.App)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    if (manualKeys.Any(key => !entries.Any(e => RepositoryKey(e.App) == key))
-                        || libraryKeys is not null && entries.Any(e => !libraryKeys.Contains(RepositoryKey(e.App)) && !manualKeys.Contains(RepositoryKey(e.App))))
-                        throw new JsonException("Invalid membership.");
-                    suppressed = restoredSuppressed;
+                    loaded = await ReadCacheFileAsync(ct).ConfigureAwait(false);
+                    migratedFromLegacyFile = _database is not null;
                 }
                 catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or RepositoryCatalogException)
                 {
-                    // Keep the original file intact; an unreadable cache must not block the offline seed.
                     LastCacheError = "cache_read_failed";
-                    entries = seeds;
-                    libraryKeys = null;
-                    manualKeys.Clear();
+                    loaded = null;
                 }
             }
+
+            if (loaded is not null)
+            {
+                try
+                {
+                    (entries, suppressed, libraryKeys, manualKeys) = ApplyLoadedState(loaded, seeds);
+                    _libraryETag = loaded.LibraryETag;
+                    _libraryLastModified = loaded.LibraryLastModified;
+                }
+                catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or RepositoryCatalogException)
+                {
+                    // 损坏或不合法的快照不能被空清单覆盖；回退到内置 seed，并保留原数据。
+                    LastCacheError = "cache_read_failed";
+                    entries = seeds;
+                    suppressed.Clear();
+                    libraryKeys = null;
+                    manualKeys.Clear();
+                    loaded = null;
+                    migratedFromLegacyFile = false;
+                }
+            }
+
             ct.ThrowIfCancellationRequested();
             _libraryRepositoryKeys = libraryKeys;
             _manualRepositoryKeys = manualKeys;
@@ -141,8 +127,108 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
             _suppressedRepositoryKeys = suppressed;
             Volatile.Write(ref _entries, entries);
             _initialized = true;
+
+            if (_database is not null && migratedFromLegacyFile && loaded is not null)
+            {
+                try
+                {
+                    await PersistAsync(entries, suppressed, ct, libraryKeys, manualKeys).ConfigureAwait(false);
+                    ArchiveLegacyCacheFile();
+                }
+                catch (RepositoryCatalogException) { /* 迁移写入失败：保留旧文件，下次启动重试。 */ }
+            }
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>读取旧 `github-catalog.json`（仅在迁移时使用），完整沿用原有结构与校验口径。</summary>
+    private async Task<LoadedState> ReadCacheFileAsync(CancellationToken ct)
+    {
+        var info = new FileInfo(_cachePath);
+        if (info.Length > MaximumJsonBytes) throw new JsonException("Cache too large.");
+        var json = await File.ReadAllTextAsync(_cachePath, ct).ConfigureAwait(false);
+        var cache = JsonSerializer.Deserialize<CacheEnvelope>(json, CacheJson);
+        if (cache is null || cache.Entries is null) throw new JsonException("Invalid cache schema.");
+        return new LoadedState(cache.SchemaVersion, cache.Entries, cache.SuppressedRepositoryKeys,
+            cache.LibraryRepositoryKeys, cache.ManualRepositoryKeys, null, null);
+    }
+
+    /// <summary>把快照/旧文件内容还原为当前成员集合并复用原有校验（损坏即抛，不覆盖原数据）。</summary>
+    private (AppDetail[] Entries, HashSet<string> Suppressed, HashSet<string>? LibraryKeys, HashSet<string> ManualKeys)
+        ApplyLoadedState(LoadedState state, AppDetail[] seeds)
+    {
+        if (state.SchemaVersion is not (1 or 2) || state.Entries is null
+            || state.SchemaVersion == 2 && state.SuppressedRepositoryKeys is null)
+            throw new JsonException("Invalid cache schema.");
+        ValidateEntries(state.Entries);
+        var restoredSuppressed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (state.SchemaVersion == 2)
+        {
+            foreach (var key in state.SuppressedRepositoryKeys!)
+            {
+                if (key is null || RepositoryAddress.Parse(key).Key != key.ToLowerInvariant()
+                    || !restoredSuppressed.Add(key)) throw new JsonException("Invalid suppressed repository key.");
+            }
+            if (state.Entries.Any(e => restoredSuppressed.Contains(RepositoryKey(e.App))))
+                throw new JsonException("A repository cannot be present and suppressed.");
+        }
+        else if (!state.Entries.Any(e => RepositoryKey(e.App) == "microsoft/powertoys"))
+        {
+            // Version 1 had exactly one built-in repository. Only its absence proves a previous deletion.
+            restoredSuppressed.Add("microsoft/powertoys");
+        }
+
+        HashSet<string>? libraryKeys = null;
+        if (state.LibraryRepositoryKeys is not null)
+        {
+            libraryKeys = ValidateMembershipKeys(state.LibraryRepositoryKeys);
+            if (state.ManualRepositoryKeys is null) throw new JsonException("Missing manual membership.");
+        }
+        // Cached curated entries follow the current bundled selection; manual repositories remain user data.
+        var restored = state.Entries
+            .Where(entry => libraryKeys is not null || state.ManualRepositoryKeys?.Contains(RepositoryKey(entry.App), StringComparer.OrdinalIgnoreCase) == true
+                || !_includeCuratedSeed || entry.Curation is null
+                || seeds.Any(seed => string.Equals(RepositoryKey(seed.App), RepositoryKey(entry.App), StringComparison.OrdinalIgnoreCase)))
+            .Select(entry => entry with
+            {
+                App = entry.App with { Stale = true, Description = entry.DescriptionOverride ?? entry.App.Description },
+                Capability = null, Install = null, Summary = null,
+            }).ToArray();
+        var entries = _includeCuratedSeed && libraryKeys is null
+            ? restored.Concat(seeds.Where(seed => !restoredSuppressed.Contains(RepositoryKey(seed.App))
+                && !restored.Any(entry => string.Equals(RepositoryKey(entry.App), RepositoryKey(seed.App), StringComparison.OrdinalIgnoreCase)))).ToArray()
+            : restored;
+        if (_includeCuratedSeed && libraryKeys is null)
+            entries = entries.Select(entry => AttachCuration(entry, seeds, false)).ToArray();
+        var manualKeys = state.ManualRepositoryKeys is not null
+            ? ValidateMembershipKeys(state.ManualRepositoryKeys)
+            : restored.Where(e => !seeds.Any(seed => RepositoryKey(seed.App) == RepositoryKey(e.App)))
+                .Select(e => RepositoryKey(e.App)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (manualKeys.Any(key => !entries.Any(e => RepositoryKey(e.App) == key))
+            || libraryKeys is not null && entries.Any(e => !libraryKeys.Contains(RepositoryKey(e.App)) && !manualKeys.Contains(RepositoryKey(e.App))))
+            throw new JsonException("Invalid membership.");
+        return (entries, restoredSuppressed, libraryKeys, manualKeys);
+    }
+
+    private void ArchiveLegacyCacheFile()
+    {
+        try
+        {
+            var backup = _cachePath + ".migrated-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            File.Move(_cachePath, backup, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 迁移已入库，改名失败不影响数据 */ }
+    }
+
+    private void ArchiveLegacyApiCacheFile()
+    {
+        try
+        {
+            if (!File.Exists(_apiCachePath)) return;
+            var backup = _apiCachePath + ".migrated-" + DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss") + ".bak";
+            File.Move(_apiCachePath, backup, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* 迁移已入库，改名失败不影响数据 */ }
     }
 
     public async Task<AppDetail> PreviewAsync(string repository, CancellationToken ct = default)
@@ -400,7 +486,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
             {
                 var refreshed = cached with { FetchedAt = DateTimeOffset.UtcNow };
                 _apiCache[path] = refreshed;
-                SaveApiCache();
+                await SaveApiCacheAsync(ct).ConfigureAwait(false);
                 return refreshed.Body;
             }
             if (response.StatusCode == HttpStatusCode.NotFound)
@@ -424,6 +510,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
             {
                 var etag = response.Headers.TryGetValues("ETag", out var tags) ? tags.FirstOrDefault() : null;
                 StoreApiCacheEntry(path, etag, body);
+                await SaveApiCacheAsync(ct).ConfigureAwait(false);
             }
             return body;
         }
@@ -491,11 +578,42 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
             if (!string.IsNullOrEmpty(oldest.Key)) _apiCache.Remove(oldest.Key);
         }
         _apiCache[path] = new ApiCacheEntry(etag, body, DateTimeOffset.UtcNow);
-        SaveApiCache();
     }
 
-    private void LoadApiCache()
+    private async Task LoadApiCacheAsync(CancellationToken ct)
     {
+        if (_database is not null)
+        {
+            try
+            {
+                foreach (var entry in await _database.LoadApiCacheAsync(ct).ConfigureAwait(false))
+                    if (entry.Body.Length > 0) _apiCache[entry.Path] = new ApiCacheEntry(entry.ETag, entry.Body, entry.FetchedAt);
+            }
+            catch (Exception ex) when (ex is AppStoreException or IOException or InvalidOperationException)
+            { /* 缓存是可选优化，损坏时忽略并从网络重新获取。 */ }
+
+            // 数据库为空但存在旧 github-api-cache.json：一次性迁移进库并备份，避免重复请求。
+            if (_apiCache.Count == 0)
+            {
+                try
+                {
+                    if (File.Exists(_apiCachePath) && new FileInfo(_apiCachePath).Length <= MaximumJsonBytes)
+                    {
+                        var envelope = JsonSerializer.Deserialize<ApiCacheEnvelope>(File.ReadAllText(_apiCachePath), CacheJson);
+                        if (envelope is { SchemaVersion: 1, Entries: not null })
+                        {
+                            foreach (var pair in envelope.Entries)
+                                if (pair.Value is { Body.Length: > 0 }) _apiCache[pair.Key] = pair.Value;
+                            if (_apiCache.Count > 0) await SaveApiCacheAsync(ct).ConfigureAwait(false);
+                        }
+                        ArchiveLegacyApiCacheFile();
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or NotSupportedException or ArgumentException)
+                { /* 旧缓存损坏：保留原文件，忽略即可。 */ }
+            }
+            return;
+        }
         try
         {
             if (!File.Exists(_apiCachePath) || new FileInfo(_apiCachePath).Length > MaximumJsonBytes) return;
@@ -508,8 +626,19 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         { /* 缓存是可选优化，损坏时忽略并从网络重新获取。 */ }
     }
 
-    private void SaveApiCache()
-    {
+    private async Task SaveApiCacheAsync(CancellationToken ct)
+    {        if (_database is not null)
+        {
+            try
+            {
+                await _database.ReplaceApiCacheAsync(_apiCache
+                    .Select(pair => new CatalogApiCacheEntry(pair.Key, pair.Value.ETag, pair.Value.Body, pair.Value.FetchedAt))
+                    .ToArray(), ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is AppStoreException or IOException or InvalidOperationException)
+            { /* 缓存写入失败不影响本次请求结果。 */ }
+            return;
+        }
         var temporary = _apiCachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -531,14 +660,39 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
     private async Task PersistAsync(AppDetail[] entries, HashSet<string> suppressedRepositoryKeys, CancellationToken ct,
         HashSet<string>? libraryKeys = null, HashSet<string>? manualKeys = null)
     {
+        var librarySnapshot = (libraryKeys ?? _libraryRepositoryKeys)
+            ?.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
+        var manualSnapshot = (manualKeys ?? _manualRepositoryKeys)
+            .OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (_database is not null)
+        {
+            try
+            {
+                await _database.SaveSnapshotAsync(new CatalogCacheSnapshot
+                {
+                    Entries = entries,
+                    SuppressedRepositoryKeys = suppressedRepositoryKeys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray(),
+                    LibraryRepositoryKeys = librarySnapshot,
+                    ManualRepositoryKeys = manualSnapshot,
+                    LibraryETag = _libraryETag,
+                    LibraryLastModified = _libraryLastModified,
+                }, ct).ConfigureAwait(false);
+                LastCacheError = null;
+            }
+            catch (Exception ex) when (ex is AppStoreException or IOException or InvalidOperationException)
+            {
+                throw new RepositoryCatalogException("cache_write_failed", ex);
+            }
+            return;
+        }
+
         var temporary = _cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_cachePath)!);
             var json = JsonSerializer.Serialize(new CacheEnvelope(2, entries,
                 suppressedRepositoryKeys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray(),
-                (libraryKeys ?? _libraryRepositoryKeys)?.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray(),
-                (manualKeys ?? _manualRepositoryKeys).OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray()), CacheJson);
+                librarySnapshot, manualSnapshot), CacheJson);
             if (Encoding.UTF8.GetByteCount(json) + Encoding.UTF8.GetPreamble().Length > MaximumJsonBytes)
                 throw new RepositoryCatalogException("cache_write_failed");
             await File.WriteAllTextAsync(temporary, json, Encoding.UTF8, ct).ConfigureAwait(false);
@@ -622,6 +776,9 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
 
     private sealed record CacheEnvelope(int SchemaVersion, AppDetail[] Entries, string[]? SuppressedRepositoryKeys = null,
         string[]? LibraryRepositoryKeys = null, string[]? ManualRepositoryKeys = null);
+    /// <summary>统一的加载结果，来自 SQLite 快照或旧 JSON 文件；由 <c>ApplyLoadedState</c> 复用同一套校验。</summary>
+    private sealed record LoadedState(int SchemaVersion, AppDetail[] Entries, string[]? SuppressedRepositoryKeys,
+        string[]? LibraryRepositoryKeys, string[]? ManualRepositoryKeys, string? LibraryETag, DateTimeOffset? LibraryLastModified);
     /// <summary>为某个 API path 保留的 ETag 与响应正文，用于条件请求和本地缓存。</summary>
     private sealed record ApiCacheEntry(string? ETag, string Body, DateTimeOffset FetchedAt);
     private sealed record ApiCacheEnvelope(int SchemaVersion, Dictionary<string, ApiCacheEntry>? Entries);

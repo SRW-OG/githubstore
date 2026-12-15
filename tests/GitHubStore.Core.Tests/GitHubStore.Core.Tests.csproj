@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\GitHubStore.Core\GitHubStore.Core.csproj" />
+    <ProjectReference Include="..\..\src\GitHubStore.Persistence\GitHubStore.Persistence.csproj" />
     <ProjectReference Include="..\..\src\GitHubStore.Platform.Win32\GitHubStore.Platform.Win32.csproj" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\DiscoveryHomeViewModel.cs" Link="ViewModels\DiscoveryHomeViewModel.cs" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\ShellViewModel.cs" Link="ViewModels\ShellViewModel.cs" />
@@ -38,6 +39,7 @@
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\LibraryPolicyEditorViewModel.cs" Link="ViewModels\LibraryPolicyEditorViewModel.cs" />
     <Compile Include="..\..\src\GitHubStore.App\Services\Preferences\AppPreferences.cs" Link="Services\Preferences\AppPreferences.cs" />
     <Compile Include="..\..\src\GitHubStore.App\Services\Preferences\PreferencesService.cs" Link="Services\Preferences\PreferencesService.cs" />
+    <Compile Include="..\..\src\GitHubStore.App\Services\SeedDatabaseBootstrap.cs" Link="Services\SeedDatabaseBootstrap.cs" />
     <Compile Include="..\..\src\GitHubStore.App\Services\Preferences\StorageLocations.cs" Link="Services\Preferences\StorageLocations.cs" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\InstalledViewModel.cs" Link="ViewModels\InstalledViewModel.cs" />
     <Compile Include="..\..\src\GitHubStore.App\Services\Localization\LocalizationService.cs" Link="Services\Localization\LocalizationService.cs" />

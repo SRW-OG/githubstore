@@ -63,3 +63,7 @@ Release x64 测试项目构建 0 警告、0 错误，完整回归 **1908 通过�
 为避免覆盖已交付文件，同一版本的安装包已存在时脚本会停止；新发布应使用新版本号。
 打包定义见 [GitHubStore.iss](GitHubStore.iss)，构建脚本见 [build-installer.ps1](../scripts/build-installer.ps1)。
 当前未配置代码签名证书，因此生成的 GitHubStore 安装包未签名。
+
+### 内置种子数据库
+
+打包脚本会用 `tools/GitHubStore.SeedDb` 从 [catalog/catalog.json](../catalog/catalog.json) 生成一份含软件目录的 `githubstore.db`，放进发布目录的 `seed\githubstore.db`，并随 `[Files]` 一起装到 `{app}\seed`。程序首次启动时，如果 `%LOCALAPPDATA%\GitHubStore\githubstore.db` 还不存在，会把这份种子数据库复制过去，因此新装用户无需等待首次联网同步即可看到完整目录。已有的用户数据库（含升级场景）不会被覆盖；采用失败也不会阻止启动，程序会按正常流程自行创建数据库。

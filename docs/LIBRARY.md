@@ -2,7 +2,7 @@
 
 [项目说明](../README.md) · [来源与许可核验](CURATION.md) · [安装说明](INSTALLATION.md) · [目录库维护](../catalog/README.md)
 
-当前随包快照共 **123** 款，数量与 [内置资源](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 对应。下表供按用途浏览；Windows 发行包证据不代表逐款安装或安全审计，来源和许可限制见 [核验说明](CURATION.md#来源与限制)。
+当前随包快照共 **124** 款，数量与 [内置资源](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 对应。下表供按用途浏览；Windows 发行包证据不代表逐款安装或安全审计，来源和许可限制见 [核验说明](CURATION.md#来源与限制)。
 
 | 分类 | 软件名称 | 作用 |
 |---|---|---|
@@ -69,6 +69,7 @@
 | 网络 | [qBittorrent](https://github.com/qbittorrent/qBittorrent) | 开源 BitTorrent 客户端，提供图形界面与完整的下载、分类管理。 |
 | 网络 | [SunnyNetTools](https://github.com/qtgolang/SunnyNetTools) | 图形化网络抓包分析工具，支持规则引擎、断点改包与脚本扩展。 |
 | 网络 | [rustdesk](https://github.com/rustdesk/rustdesk) | 可自托管的开源远程桌面工具 |
+| 网络 | [yunyu-drive](https://github.com/4YStudio/yunyu-drive) | 将夸克、中国移动云盘、阿里云盘、123 云盘、百度网盘、天翼云盘与 115 网盘聚合在同一窗口的桌面客户端，统一文件浏览、上传下载队列与传输列表。 |
 | 办公效率 | [WindInput](https://github.com/huanfeng/WindInput) | 清风输入法：轻量、快速、可定制的开源中文输入法，专为五笔与码表方案设计。 |
 | 办公效率 | [Pomodoist](https://github.com/Kabanya/Pomodoist) | 开源待办与番茄钟应用，支持自托管与多端同步。 |
 | 办公效率 | [openless](https://github.com/Open-Less/openless) | 语音输入工具，按键说话后在光标处生成整理后的文本。 |

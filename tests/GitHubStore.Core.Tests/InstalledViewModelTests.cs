@@ -34,6 +34,56 @@ public sealed class InstalledViewModelTests
     }
 
     [Fact]
+    public async Task SortSelectorOrdersByNameOrInstalledAt()
+    {
+        var older = MakeProgram("Alpha", "a.exe") with
+        {
+            Origin = RegistryOrigin.StoreInstall,
+            InstalledAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
+        };
+        var newer = MakeProgram("Beta", "b.exe") with
+        {
+            Origin = RegistryOrigin.StoreInstall,
+            InstalledAt = new DateTimeOffset(2026, 3, 1, 0, 0, 0, TimeSpan.Zero),
+        };
+        var service = new FakeService { Programs = [older, newer] };
+        using var viewModel = new InstalledViewModel(service, new LocalizationService("zh-CN"));
+
+        await viewModel.InitializeAsync();
+        // 默认按名称升序。
+        Assert.Equal(new[] { "Alpha", "Beta" }, viewModel.Programs.Select(program => program.DisplayName));
+
+        // 按安装时间：最新安装优先。
+        viewModel.SelectedSortOption = viewModel.SortOptions.Single(option => option.Field == InstalledSortField.InstalledAt);
+        Assert.Equal(new[] { "Beta", "Alpha" }, viewModel.Programs.Select(program => program.DisplayName));
+
+        // 切回名称排序。
+        viewModel.SelectedSortOption = viewModel.SortOptions.Single(option => option.Field == InstalledSortField.Name);
+        Assert.Equal(new[] { "Alpha", "Beta" }, viewModel.Programs.Select(program => program.DisplayName));
+    }
+
+    [Fact]
+    public async Task InstalledAtIsShownAndSortingKeepsSelection()
+    {
+        var when = new DateTimeOffset(2026, 5, 2, 3, 4, 0, TimeSpan.Zero);
+        var service = new FakeService
+        {
+            Programs =
+            [
+                MakeProgram("Tool", "uninstall tool.exe") with { Origin = RegistryOrigin.StoreInstall, InstalledAt = when },
+            ],
+        };
+        using var viewModel = new InstalledViewModel(service, new LocalizationService("zh-CN"));
+        await viewModel.InitializeAsync();
+        var item = Assert.Single(viewModel.InstalledItems);
+        Assert.True(item.HasInstalledAt);
+        Assert.Contains("2026", item.InstalledAtText, StringComparison.Ordinal);
+        viewModel.SelectedProgram = viewModel.Programs[0];
+        viewModel.SelectedSortOption = viewModel.SortOptions.Single(option => option.Field == InstalledSortField.InstalledAt);
+        Assert.Equal("Tool", viewModel.SelectedProgram?.DisplayName);
+    }
+
+    [Fact]
     public async Task Initialize_RunsOnlyOnce()
     {
         var service = new FakeService { Programs = [MakeProgram("Alpha", "a.exe")] };

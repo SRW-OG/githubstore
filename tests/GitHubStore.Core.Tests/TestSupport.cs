@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using GitHubStore.Core.Abstractions;
+using GitHubStore.Persistence;
 
 namespace GitHubStore.Core.Tests;
 
@@ -163,5 +164,48 @@ internal static class ApiFixture
         }
         builder.Append("]}");
         return builder.ToString();
+    }
+}
+
+/// <summary>测试辅助：绕过 UI 直接查看/构造 SQLite 持久化状态，替代原先直接读写 JSON 文件的断言。</summary>
+internal static class StoreProbe
+{
+    public static string DatabasePath(string dataDirectory) =>
+        Path.Combine(Path.GetFullPath(dataDirectory), "githubstore.db");
+
+    public static Task<IReadOnlyList<ManagedAppEntry>> ManagedAsync(string dataDirectory) =>
+        new SqliteInstallReceiptStore(dataDirectory).LoadAllAsync();
+
+    public static Task<IReadOnlyList<ManualEntryRecord>> ManualAsync(string dataDirectory) =>
+        new SqliteManualEntryStore(dataDirectory).LoadAllAsync();
+
+    public static Task<IReadOnlyList<LauncherCustomization>> CustomizationsAsync(string dataDirectory) =>
+        new SqliteLauncherCustomizationRepository(dataDirectory).LoadAllAsync();
+
+    public static void Execute(string dataDirectory, string sql, params (string Name, object? Value)[] parameters)
+    {
+        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            $"Data Source={DatabasePath(dataDirectory)};Mode=ReadWriteCreate;Pooling=False;");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+        {
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = name;
+            parameter.Value = value ?? DBNull.Value;
+            command.Parameters.Add(parameter);
+        }
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>把数据库文件替换为不可解析的内容，模拟“索引损坏”，并清掉 WAL 附属文件。</summary>
+    public static void CorruptDatabase(string dataDirectory)
+    {
+        var path = DatabasePath(dataDirectory);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, " not a database ");
+        foreach (var sidecar in new[] { path + "-wal", path + "-shm" })
+            if (File.Exists(sidecar)) File.Delete(sidecar);
     }
 }

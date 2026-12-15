@@ -30,6 +30,12 @@
 **/settings.json
 **/managed-apps.json
 **/github-catalog.json
+**/github-api-cache.json
+# SQLite 启动器/目录数据库与 WAL 附属文件（仅存在于用户数据目录，绝不入库）
+*.db
+*.db-wal
+*.db-shm
+*.migrated-*.bak
 **/ai-cache/
 *.pfx
 *.p12
