@@ -2,7 +2,7 @@
     x:Class="GitHubStore.App.Views.CatalogView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid RowSpacing="12" Padding="24,16,24,16">
+    <Grid RowSpacing="14" Padding="28,20,28,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -10,25 +10,46 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
+        <!-- 页面标题栏 -->
         <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Title}" Style="{StaticResource TitleTextBlockStyle}" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="{Binding Text[Refresh]}" Command="{Binding RefreshCommand}"
-                    VerticalAlignment="Center" AutomationProperties.AutomationId="RefreshCatalogButton" />
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Command="{Binding RefreshCommand}" VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="RefreshCatalogButton">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                    <TextBlock Text="{Binding Text[Refresh]}" />
+                </StackPanel>
+            </Button>
         </Grid>
-        <Grid Grid.Row="1" ColumnSpacing="10" Height="40">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+
+        <!-- 搜索与排序栏 -->
+        <Grid Grid.Row="1" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="{Binding Text[SearchPlaceholder]}"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            QueryIcon="Find" QuerySubmitted="OnSearchSubmitted" VerticalAlignment="Stretch"
+                            QueryIcon="Find" QuerySubmitted="OnSearchSubmitted" VerticalAlignment="Center"
                             AutomationProperties.Name="{Binding Text[SearchName]}" />
-            <ComboBox x:Name="SortSelector" Grid.Column="1" SelectionChanged="OnSortChanged" MinWidth="144"
-                      VerticalAlignment="Stretch" AutomationProperties.Name="{Binding Text[Sort]}" />
+            <ComboBox x:Name="SortSelector" Grid.Column="1" SelectionChanged="OnSortChanged" MinWidth="156"
+                      VerticalAlignment="Center" AutomationProperties.Name="{Binding Text[Sort]}" />
         </Grid>
+
+        <!-- 搜索错误反馈 -->
         <StackPanel x:Name="SearchFeedbackPanel" Grid.Row="2" Spacing="6" Visibility="Collapsed">
-            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                       Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+            <Border Padding="12,8" CornerRadius="8" Background="{ThemeResource SystemFillColorCriticalBackgroundBrush}">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True"
+                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+            </Border>
         </StackPanel>
+
+        <!-- 应用卡片列表 -->
         <ListView x:Name="AppList" Grid.Row="3" ItemsSource="{Binding Cards}" SelectionMode="None"
                   IsItemClickEnabled="True" ItemClick="OnCardClick" HorizontalContentAlignment="Stretch"
                   AutomationProperties.Name="{Binding Text[Applications]}">
@@ -36,55 +57,85 @@
                 <Style TargetType="ListViewItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                     <Setter Property="Padding" Value="0" />
-                    <Setter Property="Margin" Value="0,0,0,12" />
+                    <Setter Property="Margin" Value="0,0,0,10" />
                 </Style>
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Border Padding="16" CornerRadius="10" MinHeight="200" Loaded="OnCardLoaded" SizeChanged="OnCardSizeChanged" DataContextChanged="OnCardDataContextChanged"
+                    <Border Padding="18,16" CornerRadius="12" MinHeight="172"
+                            Loaded="OnCardLoaded" SizeChanged="OnCardSizeChanged" DataContextChanged="OnCardDataContextChanged"
                             Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <Grid ColumnSpacing="20" RowSpacing="12">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /><ColumnDefinition Width="170" /></Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                            <Border x:Name="CardPreview" Grid.RowSpan="3" Height="140" CornerRadius="6" VerticalAlignment="Center"
-                                    Background="{ThemeResource LayerFillColorDefaultBrush}">
+                        <!-- 保留 3 列结构与 CardPreview / CardMetadata / CardActions 名称，供响应式布局使用 -->
+                        <Grid ColumnSpacing="20" RowSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="170" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- 预览图 -->
+                            <Border x:Name="CardPreview" Grid.RowSpan="3" Height="138" CornerRadius="8" VerticalAlignment="Center"
+                                    Background="{ThemeResource LayerFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                 <Grid>
                                     <Image Stretch="Uniform" ImageFailed="OnScreenshotFailed"
                                            Visibility="{Binding HasScreenshot, Converter={StaticResource BooleanToVisibility}}"
                                            AutomationProperties.Name="{Binding ScreenshotLabel}" />
-                                    <StackPanel Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="190"
+                                    <StackPanel Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="180"
                                                 Visibility="{Binding HasNoScreenshot, Converter={StaticResource BooleanToVisibility}}">
-                                        <FontIcon Glyph="&#xE8B9;" FontSize="30" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                        <TextBlock Text="{Binding ScreenshotFallback}" TextWrapping="Wrap" TextAlignment="Center" FontSize="12"
+                                        <FontIcon Glyph="&#xE8B9;" FontSize="26" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <TextBlock Text="{Binding ScreenshotFallback}" TextWrapping="Wrap" TextAlignment="Center" FontSize="11"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
-                                    <ProgressRing Width="24" Height="24" IsActive="{Binding IsScreenshotLoading}"
+                                    <ProgressRing Width="22" Height="22" IsActive="{Binding IsScreenshotLoading}"
                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8"
                                                   Visibility="{Binding IsScreenshotLoading, Converter={StaticResource BooleanToVisibility}}" />
                                 </Grid>
                             </Border>
-                            <StackPanel Grid.Column="1" Spacing="3">
-                                <TextBlock Text="{Binding DisplayName}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" />
+
+                            <!-- 应用名称与仓库 -->
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{Binding DisplayName}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" />
                                 <HyperlinkButton Content="{Binding RepositoryText}" NavigateUri="{Binding RepositoryUri}"
                                                  Padding="0" HorizontalAlignment="Left" FontSize="12" />
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Grid.Row="1" Spacing="7">
-                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" MaxLines="2" />
-                                <TextBlock Text="{Binding FeaturesLabel}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding FeaturesText}" TextWrapping="Wrap" MaxLines="3" FontSize="12"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                            <!-- 简介与亮点 -->
+                            <StackPanel Grid.Column="1" Grid.Row="1" Spacing="6">
+                                <TextBlock Text="{Binding Description}" FontSize="13" TextWrapping="Wrap" MaxLines="2" />
+                                <TextBlock Text="{Binding FeaturesText}" TextWrapping="Wrap" MaxLines="2" FontSize="12"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           Visibility="{Binding FeaturesText, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
-                            <StackPanel x:Name="CardMetadata" Grid.Column="2" Grid.RowSpan="2" Spacing="6" HorizontalAlignment="Right">
-                                <TextBlock Text="{Binding StarsText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
-                                <TextBlock Text="{Binding UpdatedLabel}" FontSize="11" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding UpdatedText}" FontSize="12" HorizontalAlignment="Right" />
-                                <TextBlock Text="{Binding VersionLabel}" FontSize="11" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding LatestVersion}" FontSize="12" TextWrapping="Wrap" MaxLines="2" HorizontalAlignment="Right" />
+
+                            <!-- 右侧关键信息胶囊 -->
+                            <StackPanel x:Name="CardMetadata" Grid.Column="2" Grid.RowSpan="2" Spacing="8" HorizontalAlignment="Right">
+                                <Border Style="{StaticResource PillBadgeStyle}" HorizontalAlignment="Right">
+                                    <TextBlock Text="{Binding StarsText}" FontSize="12" FontWeight="SemiBold" />
+                                </Border>
+                                <Border Style="{StaticResource PillBadgeStyle}" HorizontalAlignment="Right"
+                                        Visibility="{Binding LatestVersion, Converter={StaticResource StringToVisibility}}">
+                                    <TextBlock Text="{Binding LatestVersion}" FontSize="11" TextWrapping="Wrap" MaxLines="1"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding UpdatedText}" FontSize="11" HorizontalAlignment="Right"
+                                           Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                             </StackPanel>
-                            <StackPanel x:Name="CardActions" Grid.Column="2" Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                                <Button Content="{Binding MoreLabel}" Click="OnCardMoreClick" AutomationProperties.AutomationId="CatalogCardMoreButton" />
-                                <Button Content="{Binding InstallLabel}" Click="OnCardInstallClick" Style="{StaticResource AccentButtonStyle}"
+
+                            <!-- 操作按钮 -->
+                            <StackPanel x:Name="CardActions" Grid.Column="2" Grid.Row="2" Orientation="Horizontal" Spacing="8"
+                                        HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                <Button Content="{Binding MoreLabel}" Click="OnCardMoreClick"
+                                        AutomationProperties.AutomationId="CatalogCardMoreButton" />
+                                <Button Content="{Binding InstallLabel}" Click="OnCardInstallClick" MinWidth="76"
+                                        Style="{StaticResource AccentButtonStyle}"
                                         AutomationProperties.AutomationId="CatalogCardInstallButton" />
                             </StackPanel>
                         </Grid>
@@ -92,113 +143,156 @@
                 </DataTemplate>
             </ListView.ItemTemplate>
         </ListView>
-        <StackPanel Grid.Row="4" Spacing="6">
-            <StackPanel x:Name="InstallationPanel" DataContext="{Binding Installation}" Spacing="6" Visibility="Collapsed">
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" FontSize="12" AutomationProperties.AutomationId="InstallStatusText" />
-                        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                   AutomationProperties.AutomationId="InstallErrorText" />
-                    </StackPanel>
-                    <Button Grid.Column="1" Content="{Binding Text[Cancel]}" Command="{Binding CancelCommand}"
-                            Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibility}}"
-                            AutomationProperties.AutomationId="CancelInstallButton" />
-                </Grid>
-                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}"
-                             Visibility="{Binding IsInstalling, Converter={StaticResource BooleanToVisibility}}" />
-                <Expander x:Name="DiagnosisPanel" Header="{Binding DiagnosisLabel}" HorizontalAlignment="Stretch"
-                          HorizontalContentAlignment="Stretch" Visibility="Collapsed">
-                    <StackPanel Spacing="6">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button Content="{Binding DiagnosisLabel}" Command="{Binding DiagnoseCommand}" IsEnabled="{Binding CanDiagnose}"
-                                    AutomationProperties.AutomationId="DiagnoseInstallButton" />
-                            <Button Content="{Binding CancelDiagnosisLabel}" Command="{Binding CancelDiagnosisCommand}"
-                                    Visibility="{Binding IsDiagnosisBusy, Converter={StaticResource BooleanToVisibility}}"
-                                    AutomationProperties.AutomationId="CancelInstallDiagnosisButton" />
+
+        <!-- 底部安装/下载状态与分页栏 -->
+        <StackPanel Grid.Row="4" Spacing="8">
+            <Border x:Name="InstallationPanel" DataContext="{Binding Installation}" Style="{StaticResource CompactCardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" FontSize="12"
+                                       Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}"
+                                       AutomationProperties.AutomationId="InstallStatusText" />
+                            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                       Visibility="{Binding ErrorMessage, Converter={StaticResource StringToVisibility}}"
+                                       AutomationProperties.AutomationId="InstallErrorText" />
                         </StackPanel>
-                        <ProgressBar IsIndeterminate="True" Visibility="{Binding IsDiagnosisBusy, Converter={StaticResource BooleanToVisibility}}" />
-                        <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="{Binding DiagnosisMarkdown}" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="InstallDiagnosisText" />
-                                <TextBlock Text="{Binding DiagnosisError}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                           Foreground="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AutomationId="InstallDiagnosisError" />
+                        <Button Grid.Column="1" Content="{Binding Text[Cancel]}" Command="{Binding CancelCommand}"
+                                Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibility}}"
+                                AutomationProperties.AutomationId="CancelInstallButton" />
+                    </Grid>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}"
+                                 Visibility="{Binding IsInstalling, Converter={StaticResource BooleanToVisibility}}" />
+                    <Expander x:Name="DiagnosisPanel" Header="{Binding DiagnosisLabel}" HorizontalAlignment="Stretch"
+                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
+                        <StackPanel Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="{Binding DiagnosisLabel}" Command="{Binding DiagnoseCommand}" IsEnabled="{Binding CanDiagnose}"
+                                        AutomationProperties.AutomationId="DiagnoseInstallButton" />
+                                <Button Content="{Binding CancelDiagnosisLabel}" Command="{Binding CancelDiagnosisCommand}"
+                                        Visibility="{Binding IsDiagnosisBusy, Converter={StaticResource BooleanToVisibility}}"
+                                        AutomationProperties.AutomationId="CancelInstallDiagnosisButton" />
                             </StackPanel>
-                        </ScrollViewer>
-                    </StackPanel>
-                </Expander>
-            </StackPanel>
+                            <ProgressBar IsIndeterminate="True" Visibility="{Binding IsDiagnosisBusy, Converter={StaticResource BooleanToVisibility}}" />
+                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="{Binding DiagnosisMarkdown}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               AutomationProperties.AutomationId="InstallDiagnosisText" />
+                                    <TextBlock Text="{Binding DiagnosisError}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                               AutomationProperties.AutomationId="InstallDiagnosisError" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Border>
+
             <!-- 每个任务自己暴露 Text 与五个命令，模板不需要 ElementName 跨命名域绑定。 -->
-            <StackPanel x:Name="DownloadQueuePanel" DataContext="{Binding Downloads}" Spacing="4" Visibility="Collapsed">
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxLines="2" IsTextSelectionEnabled="True" FontSize="12" AutomationProperties.AutomationId="DownloadStatus" />
-                    <Button Grid.Column="1" Content="{Binding Text[Cancel]}" Command="{Binding CancelCommand}"
-                            Visibility="{Binding IsDownloading, Converter={StaticResource BooleanToVisibility}}" />
-                </Grid>
-                <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}"
-                             Visibility="{Binding IsDownloading, Converter={StaticResource BooleanToVisibility}}" />
-                <!-- 下载队列：串行执行，任务持久化，重启后仍在。暂停保留可续传的部分数据。 -->
-                <TextBlock Text="{Binding Text[DownloadQueueTitle]}" FontWeight="SemiBold" FontSize="12" Margin="0,6,0,0" />
-                <TextBlock Text="{Binding QueueStatus}" TextWrapping="Wrap" FontSize="12"
-                           IsTextSelectionEnabled="True" AutomationProperties.AutomationId="DownloadQueueStatus" />
-                <TextBlock Text="{Binding Text[DownloadQueueEmpty]}" FontSize="12"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           Visibility="{Binding HasQueueJobs, Converter={StaticResource InverseBooleanToVisibility}}" />
-                <ItemsControl ItemsSource="{Binding Queue}" AutomationProperties.AutomationId="DownloadQueueList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid ColumnSpacing="8" Padding="0,2">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="{Binding FileName}" FontSize="12" TextWrapping="Wrap" />
-                                    <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                        <Run Text="{Binding StateLabel}" />
-                                        <Run Text=" · " />
-                                        <Run Text="{Binding SizeText}" />
-                                    </TextBlock>
-                                    <!-- 说明文字单独一行：为空时不留下多余的分隔符。 -->
-                                    <TextBlock Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{Binding ErrorText}" FontSize="11" TextWrapping="Wrap"
-                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                                </StackPanel>
-                                <ProgressBar Grid.Column="1" Width="90" Minimum="0" Maximum="100" Value="{Binding Percent}"
-                                             VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                                    <Button Content="{Binding Text[DownloadQueuePause]}" Command="{Binding PauseCommand}"
-                                            Visibility="{Binding CanPause, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="6,2" />
-                                    <Button Content="{Binding Text[DownloadQueueResume]}" Command="{Binding ResumeCommand}"
-                                            Visibility="{Binding CanResume, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="6,2" />
-                                    <Button Content="{Binding Text[DownloadQueueCancel]}" Command="{Binding CancelCommand}"
-                                            Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="6,2" />
-                                    <Button Content="{Binding Text[DownloadQueueRetry]}" Command="{Binding RetryCommand}"
-                                            Visibility="{Binding CanRetry, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="6,2" />
-                                    <Button Content="{Binding Text[DownloadQueueRemove]}" Command="{Binding RemoveCommand}"
-                                            Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="6,2"
-                                            ToolTipService.ToolTip="{Binding Text[DownloadQueueRemoveHint]}" />
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+            <Border x:Name="DownloadQueuePanel" DataContext="{Binding Downloads}" Style="{StaticResource CompactCardStyle}" Visibility="Collapsed">
+                <StackPanel Spacing="6">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxLines="2" IsTextSelectionEnabled="True" FontSize="12"
+                                   Visibility="{Binding Status, Converter={StaticResource StringToVisibility}}"
+                                   AutomationProperties.AutomationId="DownloadStatus" />
+                        <Button Grid.Column="1" Content="{Binding Text[Cancel]}" Command="{Binding CancelCommand}"
+                                Visibility="{Binding IsDownloading, Converter={StaticResource BooleanToVisibility}}" />
+                    </Grid>
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}"
+                                 Visibility="{Binding IsDownloading, Converter={StaticResource BooleanToVisibility}}" />
+                    <TextBlock Text="{Binding Text[DownloadQueueTitle]}" FontWeight="SemiBold" FontSize="12" />
+                    <TextBlock Text="{Binding QueueStatus}" TextWrapping="Wrap" FontSize="12" IsTextSelectionEnabled="True"
+                               Visibility="{Binding QueueStatus, Converter={StaticResource StringToVisibility}}"
+                               AutomationProperties.AutomationId="DownloadQueueStatus" />
+                    <TextBlock Text="{Binding Text[DownloadQueueEmpty]}" FontSize="12"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Visibility="{Binding HasQueueJobs, Converter={StaticResource InverseBooleanToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding Queue}" AutomationProperties.AutomationId="DownloadQueueList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="10" Padding="0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                            <Run Text="{Binding StateLabel}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding SizeText}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Detail}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   Visibility="{Binding Detail, Converter={StaticResource StringToVisibility}}" />
+                                        <TextBlock Text="{Binding ErrorText}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                   Visibility="{Binding ErrorText, Converter={StaticResource StringToVisibility}}" />
+                                    </StackPanel>
+                                    <ProgressBar Grid.Column="1" Width="96" Minimum="0" Maximum="100" Value="{Binding Percent}"
+                                                 VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                        <Button Content="{Binding Text[DownloadQueuePause]}" Command="{Binding PauseCommand}"
+                                                Visibility="{Binding CanPause, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="8,3" />
+                                        <Button Content="{Binding Text[DownloadQueueResume]}" Command="{Binding ResumeCommand}"
+                                                Visibility="{Binding CanResume, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="8,3" />
+                                        <Button Content="{Binding Text[DownloadQueueCancel]}" Command="{Binding CancelCommand}"
+                                                Visibility="{Binding CanCancel, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="8,3" />
+                                        <Button Content="{Binding Text[DownloadQueueRetry]}" Command="{Binding RetryCommand}"
+                                                Visibility="{Binding CanRetry, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="8,3" />
+                                        <Button Content="{Binding Text[DownloadQueueRemove]}" Command="{Binding RemoveCommand}"
+                                                Visibility="{Binding CanRemove, Converter={StaticResource BooleanToVisibility}}" FontSize="11" Padding="8,3"
+                                                ToolTipService.ToolTip="{Binding Text[DownloadQueueRemoveHint]}" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <ProgressBar IsIndeterminate="True" Visibility="{Binding IsWorking, Converter={StaticResource BooleanToVisibility}}" />
+
             <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedCaptionStyle}" VerticalAlignment="Center" />
                 <Button Grid.Column="1" Content="{Binding Text[LoadMore]}" Command="{Binding LoadMoreCommand}"
                         Visibility="{Binding HasMore, Converter={StaticResource BooleanToVisibility}}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                             Visibility="{Binding IsPaginationVisible, Converter={StaticResource BooleanToVisibility}}">
-                    <Button Content="{Binding Text[PreviousPage]}" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanGoToPreviousPage}"
-                            AutomationProperties.AutomationId="CatalogPreviousPageButton" />
-                    <TextBlock Text="{Binding PageStatus}" MinWidth="180" TextAlignment="Center" VerticalAlignment="Center"
-                               AutomationProperties.AutomationId="CatalogPageStatus" />
-                    <Button Content="{Binding Text[NextPage]}" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoToNextPage}"
-                            AutomationProperties.AutomationId="CatalogNextPageButton" />
+                    <Button Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanGoToPreviousPage}"
+                            AutomationProperties.Name="{Binding Text[PreviousPage]}"
+                            AutomationProperties.AutomationId="CatalogPreviousPageButton">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE76B;" FontSize="11" />
+                            <TextBlock Text="{Binding Text[PreviousPage]}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
+                    <Border Style="{StaticResource PillBadgeStyle}" Padding="12,5">
+                        <TextBlock Text="{Binding PageStatus}" FontSize="12" TextAlignment="Center"
+                                   AutomationProperties.AutomationId="CatalogPageStatus" />
+                    </Border>
+                    <Button Command="{Binding NextPageCommand}" IsEnabled="{Binding CanGoToNextPage}"
+                            AutomationProperties.Name="{Binding Text[NextPage]}"
+                            AutomationProperties.AutomationId="CatalogNextPageButton">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Text[NextPage]}" FontSize="12" />
+                            <FontIcon Glyph="&#xE76C;" FontSize="11" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </StackPanel>

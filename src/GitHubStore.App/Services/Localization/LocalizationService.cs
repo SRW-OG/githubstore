@@ -21,6 +21,7 @@ public sealed class LocalizationService : INotifyPropertyChanged
             ["WizardPatternHint"] = ("* 匹配任意文本，? 匹配一个字符。已尝试将版本替换为 *，请核对规则。保留完整文件名会仅匹配该文件名；规则不会绕过平台和架构检查。", "* matches any text and ? matches one character. The version was replaced with * where recognized; review the rule. Keeping a complete filename matches only that name. Platform and architecture checks still apply."),
             ["WizardDescription"] = ("目录描述（可编辑）", "Catalog description (editable)"),
             ["WizardInstallFormat"] = ("安装格式", "Installation format"),
+            ["WizardAdvancedOptions"] = ("高级选包规则（可选）", "Advanced package rules (optional)"),
             ["WizardFormatAuto"] = ("自动识别", "Detect automatically"),
             ["WizardFormatPortableArchive"] = ("便携压缩包", "Portable archive"),
             ["WizardFormatPortableExecutable"] = ("便携 EXE", "Portable executable"),

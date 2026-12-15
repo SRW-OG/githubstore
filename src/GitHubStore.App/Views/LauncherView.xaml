@@ -6,35 +6,66 @@
     <UserControl.Resources>
         <local:LauncherSourceBrushConverter x:Key="LauncherSourceBrush" />
     </UserControl.Resources>
-    <Grid Padding="24" RowSpacing="14" Background="Transparent" AllowDrop="True" DragOver="OnManualDragOver" Drop="OnManualDrop">
+    <Grid Padding="28,20,28,16" RowSpacing="16" Background="Transparent" AllowDrop="True" DragOver="OnManualDragOver" Drop="OnManualDrop">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel Spacing="4">
-            <TextBlock Text="{Binding Text[LauncherHeading]}" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock Text="{Binding Text[LauncherDescription]}" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock Text="{Binding Text[LauncherDropHint]}" TextWrapping="Wrap"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <CheckBox Content="{Binding Text[LauncherDedupeManual]}" IsChecked="{Binding DedupeManualLauncherEntries, Mode=TwoWay}"
-                      ToolTipService.ToolTip="{Binding Text[LauncherDedupeManualHint]}"
-                      AutomationProperties.AutomationId="LauncherDedupeManualCheckBox" />
-        </StackPanel>
-        <Grid Grid.Row="1" ColumnSpacing="12">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBox Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     PlaceholderText="{Binding Text[LauncherSearch]}" AutomationProperties.Name="{Binding Text[LauncherSearch]}"
-                     AutomationProperties.AutomationId="LauncherSearchInput" />
-            <Button Grid.Column="1" Content="{Binding Text[LauncherRefresh]}" Command="{Binding RefreshCommand}"
-                    AutomationProperties.AutomationId="LauncherRefreshButton" />
-            <Button x:Name="AddManualButton" Grid.Column="2" Content="{Binding Text[LauncherAddManual]}" Click="OnAddManualClick"
-                    AutomationProperties.AutomationId="LauncherAddManualButton" />
-            <Button Grid.Column="3" Content="{Binding Text[HomeExplore]}" Click="OnExploreRequested"
-                    AutomationProperties.AutomationId="HomeExploreButton" />
+
+        <!-- 标题栏与快捷操作 -->
+        <Grid ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding Text[LauncherHeading]}" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock Text="{Binding Text[LauncherDropHint]}" Style="{StaticResource MutedCaptionStyle}" />
+            </StackPanel>
+            <Button x:Name="AddManualButton" Grid.Column="1" Click="OnAddManualClick" VerticalAlignment="Center"
+                    Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="LauncherAddManualButton">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE710;" FontSize="13" />
+                    <TextBlock Text="{Binding Text[LauncherAddManual]}" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="2" Click="OnExploreRequested" VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="HomeExploreButton">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE734;" FontSize="13" />
+                    <TextBlock Text="{Binding Text[HomeExplore]}" />
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Command="{Binding RefreshCommand}" VerticalAlignment="Center"
+                    ToolTipService.ToolTip="{Binding Text[LauncherRefresh]}"
+                    AutomationProperties.Name="{Binding Text[LauncherRefresh]}"
+                    AutomationProperties.AutomationId="LauncherRefreshButton">
+                <FontIcon Glyph="&#xE72C;" FontSize="14" />
+            </Button>
         </Grid>
+
+        <!-- 搜索 + 去重筛选同一行 -->
+        <Grid Grid.Row="1" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     PlaceholderText="{Binding Text[LauncherSearch]}" MaxWidth="460" HorizontalAlignment="Stretch"
+                     AutomationProperties.Name="{Binding Text[LauncherSearch]}"
+                     AutomationProperties.AutomationId="LauncherSearchInput" />
+            <CheckBox Grid.Column="1" Content="{Binding Text[LauncherDedupeManual]}"
+                      IsChecked="{Binding DedupeManualLauncherEntries, Mode=TwoWay}"
+                      ToolTipService.ToolTip="{Binding Text[LauncherDedupeManualHint]}"
+                      VerticalAlignment="Center" MinWidth="0"
+                      AutomationProperties.AutomationId="LauncherDedupeManualCheckBox" />
+        </Grid>
+
+        <!-- 应用网格 -->
         <Grid Grid.Row="2">
             <!--
                 分类分组列表：每个分类一个标题与图标网格。
@@ -45,13 +76,13 @@
                 <ItemsControl ItemsSource="{Binding Groups}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <StackPanel Spacing="8" Margin="0,0,0,18">
+                            <StackPanel Spacing="10" Margin="0,0,0,22">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="16" />
-                                    <TextBlock Text="{Binding CountText}" VerticalAlignment="Center" FontSize="12"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{Binding SortDescription}" VerticalAlignment="Center" FontSize="12"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource PillBadgeStyle}" Padding="7,2">
+                                        <TextBlock Text="{Binding CountText}" FontSize="11"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </Border>
                                 </StackPanel>
                                 <GridView ItemsSource="{Binding Apps}" SelectionMode="None" IsItemClickEnabled="True"
                                           ItemClick="OnApplicationClick" HorizontalAlignment="Stretch"
@@ -61,7 +92,7 @@
                                     </GridView.ItemsPanel>
                                     <GridView.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Width="128" Height="128" Padding="10" Margin="3" CornerRadius="8"
+                                            <Border Width="128" Height="128" Padding="10" Margin="4" CornerRadius="12"
                                                     Background="{Binding Converter={StaticResource LauncherSourceBrush}, ConverterParameter=Fill}"
                                                     BorderBrush="{Binding Converter={StaticResource LauncherSourceBrush}}" BorderThickness="1"
                                                     ToolTipService.ToolTip="{Binding Tooltip}" AutomationProperties.Name="{Binding DisplayName}">
@@ -78,10 +109,12 @@
                                                     <local:LauncherAppIcon Width="48" Height="48" Margin="0,2" ExecutablePath="{Binding ExecutablePath}"
                                                                            IconPath="{Binding Options.IconPath}" HorizontalAlignment="Center" />
                                                     <TextBlock Text="{Binding DisplayName}" TextAlignment="Center" TextWrapping="Wrap"
-                                                               TextTrimming="CharacterEllipsis" MaxLines="2" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{Binding Text[LauncherConsoleBadge]}" FontSize="10" TextAlignment="Center"
-                                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                               Visibility="{Binding IsConsoleApp, Converter={StaticResource BooleanToVisibility}}" />
+                                                               TextTrimming="CharacterEllipsis" MaxLines="2" FontSize="13" FontWeight="SemiBold" />
+                                                    <Border Style="{StaticResource PillBadgeStyle}" Padding="6,1" HorizontalAlignment="Center"
+                                                            Visibility="{Binding IsConsoleApp, Converter={StaticResource BooleanToVisibility}}">
+                                                        <TextBlock Text="{Binding Text[LauncherConsoleBadge]}" FontSize="10"
+                                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    </Border>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -92,17 +125,35 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <TextBlock Text="{Binding EmptyMessage}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="480"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibility}}"
-                       AutomationProperties.AutomationId="LauncherEmptyState" />
+
+            <!-- 空状态 -->
+            <StackPanel Spacing="10" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="{Binding IsEmpty, Converter={StaticResource BooleanToVisibility}}">
+                <FontIcon Glyph="&#xE71D;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding EmptyMessage}" TextWrapping="Wrap" TextAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.AutomationId="LauncherEmptyState" />
+            </StackPanel>
         </Grid>
-        <StackPanel Grid.Row="3" Spacing="6">
+
+        <!-- 精简底部状态栏 -->
+        <StackPanel Grid.Row="3" Spacing="4">
             <ProgressBar IsIndeterminate="True" Visibility="{Binding IsRefreshing, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding CountText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="LauncherCountText" />
-            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" AutomationProperties.AutomationId="LauncherStatusText" />
-            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       Visibility="{Binding ErrorMessage, Converter={StaticResource StringToVisibility}}"
                        AutomationProperties.AutomationId="LauncherErrorText" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding CountText}" Style="{StaticResource MutedCaptionStyle}"
+                           AutomationProperties.AutomationId="LauncherCountText" />
+                <TextBlock Grid.Column="1" Text="{Binding StatusMessage}" Style="{StaticResource MutedCaptionStyle}"
+                           Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}"
+                           AutomationProperties.AutomationId="LauncherStatusText" />
+            </Grid>
         </StackPanel>
     </Grid>
 </UserControl>

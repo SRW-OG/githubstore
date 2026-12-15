@@ -5,65 +5,113 @@
     Title="{Binding Text[AddTitle]}"
     PrimaryButtonText="{Binding Text[Add]}" CloseButtonText="{Binding Text[Cancel]}"
     IsPrimaryButtonEnabled="{Binding CanAdd}" PrimaryButtonClick="OnPrimaryButtonClick" DefaultButton="None">
-    <ScrollViewer MaxHeight="600"><StackPanel Spacing="16" MinWidth="440">
-        <TextBlock Text="{Binding Text[RepositoryUrlHint]}" TextWrapping="Wrap" />
-        <TextBox Header="{Binding Text[RepositoryUrl]}" PlaceholderText="https://github.com/microsoft/PowerToys"
-                 Text="{Binding RepositoryInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                 IsEnabled="{Binding IsEditable}" AutomationProperties.AutomationId="RepositoryUrlInput" />
-        <ComboBox Header="{Binding Text[WizardReleaseChannel]}" ItemsSource="{Binding Channels}" DisplayMemberPath="Name"
-                  SelectedItem="{Binding SelectedChannel, Mode=TwoWay}" IsEnabled="{Binding IsEditable}" HorizontalAlignment="Stretch" />
-        <TextBox Header="{Binding Text[WizardPinnedTag]}" Text="{Binding PinnedTag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                 IsEnabled="{Binding IsEditable}" />
-        <StackPanel Spacing="6">
-            <TextBlock Text="{Binding Text[PreviewActionHint]}" TextWrapping="Wrap" FontWeight="SemiBold"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Button Content="{Binding Text[Preview]}" IsEnabled="{Binding IsEditable}" Command="{Binding PreviewCommand}"
-                    Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" MinHeight="44"
-                    FontWeight="SemiBold" AutomationProperties.AutomationId="PreviewRepositoryButton" />
-        </StackPanel>
-        <ProgressBar IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
-        <TextBlock Text="{Binding ErrorMessage}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
-        <Border Padding="16" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-            <StackPanel Spacing="8">
-                <TextBlock Text="{Binding Text[PreviewTitle]}" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding PreviewTitle}" FontSize="22" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding PreviewDescription}" TextWrapping="Wrap" MaxLines="4" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="{Binding PreviewOwner}" /><TextBlock Text="/" /><TextBlock Text="{Binding PreviewRepo}" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="★" /><TextBlock Text="{Binding PreviewStars}" />
-                    <TextBlock Text="{Binding PreviewLicense}" />
-                </StackPanel>
+    <ScrollViewer MaxHeight="620">
+        <StackPanel Spacing="14" MinWidth="460">
+            <TextBlock Text="{Binding Text[RepositoryUrlHint]}" Style="{StaticResource MutedCaptionStyle}" />
+
+            <TextBox Header="{Binding Text[RepositoryUrl]}" PlaceholderText="https://github.com/microsoft/PowerToys"
+                     Text="{Binding RepositoryInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding IsEditable}" AutomationProperties.AutomationId="RepositoryUrlInput" />
+
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Header="{Binding Text[WizardReleaseChannel]}" ItemsSource="{Binding Channels}" DisplayMemberPath="Name"
+                          SelectedItem="{Binding SelectedChannel, Mode=TwoWay}" IsEnabled="{Binding IsEditable}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Column="1" Header="{Binding Text[WizardPinnedTag]}" Text="{Binding PinnedTag, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         IsEnabled="{Binding IsEditable}" />
+            </Grid>
+
+            <StackPanel Spacing="6">
+                <Button Content="{Binding Text[Preview]}" IsEnabled="{Binding IsEditable}" Command="{Binding PreviewCommand}"
+                        Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" MinHeight="40"
+                        FontWeight="SemiBold" AutomationProperties.AutomationId="PreviewRepositoryButton" />
+                <TextBlock Text="{Binding Text[PreviewActionHint]}" Style="{StaticResource MutedCaptionStyle}" />
             </StackPanel>
-        </Border>
-        <ContentControl IsEnabled="{Binding IsEditable}" HorizontalContentAlignment="Stretch">
-        <StackPanel Spacing="12" Visibility="{Binding HasPreview, Converter={StaticResource BooleanToVisibility}}">
-            <TextBlock Text="{Binding ReleaseTag}" FontWeight="SemiBold" />
-            <CheckBox Content="{Binding Text[WizardCatalogOnly]}" IsChecked="{Binding CatalogOnly, Mode=TwoWay}"
-                      Visibility="{Binding CanChooseCatalogOnly, Converter={StaticResource BooleanToVisibility}}" />
-            <ComboBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}" Header="{Binding Text[WizardActualAsset]}" ItemsSource="{Binding Assets}" DisplayMemberPath="Name"
-                      SelectedItem="{Binding SelectedAsset, Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="WizardAsset" />
-            <TextBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}" Header="{Binding Text[WizardFilenamePattern]}" Text="{Binding FilenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <TextBlock Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}" Text="{Binding Text[WizardPatternHint]}" TextWrapping="Wrap" FontSize="12" />
-            <ComboBox Header="{Binding Text[SelectCategory]}" ItemsSource="{Binding Categories}" DisplayMemberPath="Name"
-                      SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-            <TextBox Header="{Binding Text[WizardDescription]}" Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                     AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="140" />
-            <ComboBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}" Header="{Binding Text[WizardInstallFormat]}" ItemsSource="{Binding Formats}" DisplayMemberPath="Name"
-                      SelectedItem="{Binding SelectedFormat, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-            <TextBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}" Header="{Binding Text[WizardExecutable]}" Text="{Binding ExecutableRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            <TextBlock Text="{Binding Text[WizardAiHint]}" TextWrapping="Wrap" FontSize="12" />
-            <Button Content="{Binding Text[WizardSuggest]}" Command="{Binding SuggestCommand}" IsEnabled="{Binding CanSuggest}" />
-            <Border Padding="12" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Visibility="{Binding HasSuggestion, Converter={StaticResource BooleanToVisibility}}">
+
+            <ProgressBar IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
+            <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap" Visibility="{Binding ErrorMessage, Converter={StaticResource StringToVisibility}}" />
+
+            <!-- 仓库预览卡片 -->
+            <Border Style="{StaticResource CompactCardStyle}">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="{Binding Text[WizardSuggestionReview]}" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding SuggestionText}" TextWrapping="Wrap" />
-                    <Button Content="{Binding Text[WizardApplySuggestion]}" Command="{Binding ApplySuggestionCommand}" IsEnabled="{Binding CanApplySuggestion}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding PreviewTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource PillBadgeStyle}" Visibility="{Binding PreviewStars, Converter={StaticResource StringToVisibility}}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="★" FontSize="11" />
+                                    <TextBlock Text="{Binding PreviewStars}" FontSize="11" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource PillBadgeStyle}" Visibility="{Binding PreviewLicense, Converter={StaticResource StringToVisibility}}">
+                                <TextBlock Text="{Binding PreviewLicense}" FontSize="11" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="2" Visibility="{Binding PreviewOwner, Converter={StaticResource StringToVisibility}}">
+                        <TextBlock Text="{Binding PreviewOwner}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="/" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding PreviewRepo}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding PreviewDescription}" FontSize="13" TextWrapping="Wrap" MaxLines="3"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </Border>
+
+            <!-- 预览成功后显示确认选项 -->
+            <ContentControl IsEnabled="{Binding IsEditable}" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="12" Visibility="{Binding HasPreview, Converter={StaticResource BooleanToVisibility}}">
+                    <Border Style="{StaticResource PillBadgeStyle}" HorizontalAlignment="Left"
+                            Visibility="{Binding ReleaseTag, Converter={StaticResource StringToVisibility}}">
+                        <TextBlock Text="{Binding ReleaseTag}" FontSize="12" FontWeight="SemiBold" />
+                    </Border>
+                    <CheckBox Content="{Binding Text[WizardCatalogOnly]}" IsChecked="{Binding CatalogOnly, Mode=TwoWay}"
+                              Visibility="{Binding CanChooseCatalogOnly, Converter={StaticResource BooleanToVisibility}}" />
+                    <ComboBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}"
+                              Header="{Binding Text[WizardActualAsset]}" ItemsSource="{Binding Assets}" DisplayMemberPath="Name"
+                              SelectedItem="{Binding SelectedAsset, Mode=TwoWay}" HorizontalAlignment="Stretch"
+                              AutomationProperties.AutomationId="WizardAsset" />
+                    <ComboBox Header="{Binding Text[SelectCategory]}" ItemsSource="{Binding Categories}" DisplayMemberPath="Name"
+                              SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                    <TextBox Header="{Binding Text[WizardDescription]}" Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000" MaxHeight="110" />
+
+                    <!-- 高级选项与 AI 建议收纳进折叠面板，保持主流程简洁 -->
+                    <Expander Header="{Binding Text[WizardAdvancedOptions]}" HorizontalAlignment="Stretch">
+                        <StackPanel Spacing="10">
+                            <TextBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}"
+                                     Header="{Binding Text[WizardFilenamePattern]}" Text="{Binding FilenamePattern, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}"
+                                       Text="{Binding Text[WizardPatternHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                            <ComboBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}"
+                                      Header="{Binding Text[WizardInstallFormat]}" ItemsSource="{Binding Formats}" DisplayMemberPath="Name"
+                                      SelectedItem="{Binding SelectedFormat, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                            <TextBox Visibility="{Binding HasEligibleAssets, Converter={StaticResource BooleanToVisibility}}"
+                                     Header="{Binding Text[WizardExecutable]}" Text="{Binding ExecutableRelativePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                            <TextBlock Text="{Binding Text[WizardAiHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                            <Button Content="{Binding Text[WizardSuggest]}" Command="{Binding SuggestCommand}" IsEnabled="{Binding CanSuggest}" />
+                            <Border Style="{StaticResource CompactCardStyle}" Visibility="{Binding HasSuggestion, Converter={StaticResource BooleanToVisibility}}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{Binding Text[WizardSuggestionReview]}" FontWeight="SemiBold" FontSize="12" />
+                                    <TextBlock Text="{Binding SuggestionText}" FontSize="12" TextWrapping="Wrap" />
+                                    <Button Content="{Binding Text[WizardApplySuggestion]}" Command="{Binding ApplySuggestionCommand}" IsEnabled="{Binding CanApplySuggestion}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </ContentControl>
+
+            <TextBlock Text="{Binding Text[WizardReviewFirst]}" Style="{StaticResource MutedCaptionStyle}" />
         </StackPanel>
-        </ContentControl>
-        <TextBlock Text="{Binding Text[WizardReviewFirst]}" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-    </StackPanel></ScrollViewer>
+    </ScrollViewer>
 </ContentDialog>

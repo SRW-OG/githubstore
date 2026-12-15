@@ -11,171 +11,260 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
-            <StackPanel Padding="24" Spacing="20" MaxWidth="900" HorizontalAlignment="Center">
-                <TextBlock Text="{Binding Text[SettingsTitle]}" Style="{StaticResource TitleTextBlockStyle}" />
+            <StackPanel Padding="28,20,28,28" Spacing="16" MaxWidth="860" HorizontalAlignment="Center">
+                <TextBlock Text="{Binding Text[SettingsTitle]}" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,4" />
 
                 <!-- 外观与语言（切换即时保存） -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Spacing="16">
-                        <TextBlock Text="{Binding Text[SettingsAppearance]}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <Border Style="{StaticResource SurfaceCardStyle}">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xE790;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[SettingsAppearance]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
                         <!-- Selector items are localized in code; indices map to stable enum values. -->
-                        <ComboBox x:Name="ThemeSelector" Header="{Binding Text[SettingsTheme]}" MinWidth="240"
-                                  IsEnabled="{Binding CanApply}" SelectionChanged="OnThemeSelectionChanged"
-                                  AutomationProperties.Name="{Binding Text[SettingsTheme]}" />
-                        <ComboBox x:Name="LanguageSelector" Header="{Binding Text[SettingsLanguage]}" MinWidth="240"
-                                  IsEnabled="{Binding CanApply}" SelectionChanged="OnLanguageSelectionChanged"
-                                  AutomationProperties.Name="{Binding Text[SettingsLanguage]}" />
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="ThemeSelector" Header="{Binding Text[SettingsTheme]}" HorizontalAlignment="Stretch"
+                                      IsEnabled="{Binding CanApply}" SelectionChanged="OnThemeSelectionChanged"
+                                      AutomationProperties.Name="{Binding Text[SettingsTheme]}" />
+                            <ComboBox x:Name="LanguageSelector" Grid.Column="1" Header="{Binding Text[SettingsLanguage]}" HorizontalAlignment="Stretch"
+                                      IsEnabled="{Binding CanApply}" SelectionChanged="OnLanguageSelectionChanged"
+                                      AutomationProperties.Name="{Binding Text[SettingsLanguage]}" />
+                        </Grid>
                     </StackPanel>
                 </Border>
 
                 <!-- 目录设置与下载缓存 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Spacing="16">
-                        <TextBlock Text="{Binding Text[SettingsPaths]}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                <Border Style="{StaticResource SurfaceCardStyle}">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xE8B7;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[SettingsPaths]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
                         <StackPanel Spacing="4">
                             <TextBox Header="{Binding Text[SettingsInstallRoot]}" Text="{Binding InstallRootDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                      IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="InstallRootDirectoryInput" />
-                            <TextBlock Text="{Binding DefaultInstallHint}" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding DefaultInstallHint}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
                         <StackPanel Spacing="4">
                             <TextBox Header="{Binding Text[SettingsDownloadCache]}" Text="{Binding DownloadCacheDirectory, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                      IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="DownloadCacheDirectoryInput" />
-                            <TextBlock Text="{Binding DefaultCacheHint}" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding DefaultCacheHint}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button Content="{Binding Text[SettingsSavePaths]}" IsEnabled="{Binding CanApply}" Click="OnApplyPathsClick"
-                                    AutomationProperties.AutomationId="SavePathSettingsButton" />
+                                    Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SavePathSettingsButton" />
                             <Button Content="{Binding Text[SettingsUseDefault]}" IsEnabled="{Binding CanApply}" Click="OnUseDefaultPathsClick"
                                     AutomationProperties.AutomationId="UseDefaultPathsButton" />
                         </StackPanel>
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{Binding CacheUsageText}" TextWrapping="Wrap"
-                                       AutomationProperties.AutomationId="DownloadCacheUsageText" />
-                            <TextBlock Text="{Binding Text[SettingsCacheHint]}" TextWrapping="Wrap" FontSize="12"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <Button Content="{Binding Text[SettingsCacheClear]}" IsEnabled="{Binding CanClearCache}"
-                                    Click="OnClearDownloadCacheClick" AutomationProperties.AutomationId="ClearDownloadCacheButton" />
-                            <ProgressBar IsIndeterminate="True" Visibility="{Binding IsCacheBusy, Converter={StaticResource BooleanToVisibility}}" />
-                            <TextBlock Text="{Binding CacheStatus}" TextWrapping="Wrap" AutomationProperties.AutomationId="DownloadCacheStatusText" />
-                            <TextBlock Text="{Binding CacheError}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                       AutomationProperties.AutomationId="DownloadCacheErrorText" />
-                        </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" Margin="0,2" />
+
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CacheUsageText}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           AutomationProperties.AutomationId="DownloadCacheUsageText" />
+                                <TextBlock Text="{Binding Text[SettingsCacheHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="{Binding Text[SettingsCacheClear]}" IsEnabled="{Binding CanClearCache}"
+                                    Click="OnClearDownloadCacheClick" VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="ClearDownloadCacheButton" />
+                        </Grid>
+                        <ProgressBar IsIndeterminate="True" Visibility="{Binding IsCacheBusy, Converter={StaticResource BooleanToVisibility}}" />
+                        <TextBlock Text="{Binding CacheStatus}" Style="{StaticResource MutedCaptionStyle}"
+                                   Visibility="{Binding CacheStatus, Converter={StaticResource StringToVisibility}}"
+                                   AutomationProperties.AutomationId="DownloadCacheStatusText" />
+                        <TextBlock Text="{Binding CacheError}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   Visibility="{Binding CacheError, Converter={StaticResource StringToVisibility}}"
+                                   AutomationProperties.AutomationId="DownloadCacheErrorText" />
                     </StackPanel>
                 </Border>
 
                 <!-- 下载与网络 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <StackPanel Spacing="16">
-                        <TextBlock Text="{Binding Text[SettingsNetwork]}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <ComboBox x:Name="EngineSelector" Header="{Binding Text[SettingsDownloadEngine]}" MinWidth="260"
-                                  IsEnabled="{Binding CanApply}" SelectionChanged="OnEngineSelectionChanged"
-                                  AutomationProperties.AutomationId="DownloadEngineSelector" />
-                        <StackPanel Spacing="4">
+                <Border Style="{StaticResource SurfaceCardStyle}">
+                    <StackPanel Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xE968;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[SettingsNetwork]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Grid ColumnSpacing="16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="EngineSelector" Header="{Binding Text[SettingsDownloadEngine]}" HorizontalAlignment="Stretch"
+                                      IsEnabled="{Binding CanApply}" SelectionChanged="OnEngineSelectionChanged"
+                                      AutomationProperties.AutomationId="DownloadEngineSelector" />
+                            <ComboBox x:Name="ProxyKindSelector" Grid.Column="1" Header="{Binding Text[SettingsProxy]}" HorizontalAlignment="Stretch"
+                                      SelectionChanged="OnProxyKindSelectionChanged" IsEnabled="{Binding CanApply}"
+                                      AutomationProperties.AutomationId="ProxyKindSelector" />
+                        </Grid>
+                        <StackPanel Spacing="2">
                             <CheckBox Content="{Binding Text[SettingsAccelerator]}" IsChecked="{Binding UseAccelerator, Mode=TwoWay}"
                                       IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="UseAcceleratorCheckBox" />
-                            <TextBlock Text="{Binding Text[SettingsAcceleratorHint]}" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding Text[SettingsAcceleratorHint]}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="{Binding Text[SettingsProxy]}" FontWeight="SemiBold" />
-                            <ComboBox x:Name="ProxyKindSelector" MinWidth="260" SelectionChanged="OnProxyKindSelectionChanged"
-                                      IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="ProxyKindSelector" />
-                            <StackPanel Spacing="8" Visibility="{Binding IsProxyEnabled, Converter={StaticResource BooleanToVisibility}}">
+                        <StackPanel Spacing="10" Visibility="{Binding IsProxyEnabled, Converter={StaticResource BooleanToVisibility}}">
+                            <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <TextBox Header="{Binding Text[ProxyHost]}" Text="{Binding ProxyHost, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding CanEditProxy}" AutomationProperties.AutomationId="ProxyHostInput" />
-                                <TextBox Header="{Binding Text[ProxyPort]}" Text="{Binding ProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                <TextBox Grid.Column="1" Header="{Binding Text[ProxyPort]}" Text="{Binding ProxyPort, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding CanEditProxy}" AutomationProperties.AutomationId="ProxyPortInput" />
+                            </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <TextBox Header="{Binding Text[ProxyUser]}" Text="{Binding ProxyUserName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding CanEditProxy}" AutomationProperties.AutomationId="ProxyUserInput" />
-                                <TextBlock Text="{Binding Text[ProxyPassword]}" />
-                                <PasswordBox x:Name="ProxyPasswordBox" IsEnabled="{Binding CanEditProxy}" PasswordChanged="OnProxyPasswordChanged" />
-                                <TextBlock Text="{Binding Text[ProxyPasswordHint]}" FontSize="12" TextWrapping="Wrap"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            </StackPanel>
+                                <PasswordBox x:Name="ProxyPasswordBox" Grid.Column="1" Header="{Binding Text[ProxyPassword]}"
+                                             IsEnabled="{Binding CanEditProxy}" PasswordChanged="OnProxyPasswordChanged" />
+                            </Grid>
+                            <TextBlock Text="{Binding Text[ProxyPasswordHint]}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
                         <Button Content="{Binding Text[SettingsSaveNetwork]}" IsEnabled="{Binding CanApply}" Click="OnApplyNetworkClick"
-                                AutomationProperties.AutomationId="SaveNetworkSettingsButton" />
+                                Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SaveNetworkSettingsButton" />
                     </StackPanel>
                 </Border>
 
                 <!-- GitHub 访问令牌 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding Text[SettingsGitHub]}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="{Binding Text[SettingsGitHubHint]}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{Binding GitHubTokenStatus}" FontWeight="SemiBold"
-                                   AutomationProperties.AutomationId="GitHubTokenStatusText" />
-                        <TextBlock Text="{Binding Text[SettingsGitHubToken]}" />
-                        <PasswordBox x:Name="GitHubTokenBox" IsEnabled="{Binding CanApply}" PasswordChanged="OnGitHubTokenChanged"
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <FontIcon Glyph="&#xE8D7;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding Text[SettingsGitHub]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource PillBadgeStyle}">
+                                <TextBlock Text="{Binding GitHubTokenStatus}" FontSize="12" FontWeight="SemiBold"
+                                           AutomationProperties.AutomationId="GitHubTokenStatusText" />
+                            </Border>
+                        </Grid>
+                        <TextBlock Text="{Binding Text[SettingsGitHubHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                        <PasswordBox x:Name="GitHubTokenBox" Header="{Binding Text[SettingsGitHubToken]}"
+                                     IsEnabled="{Binding CanApply}" PasswordChanged="OnGitHubTokenChanged"
                                      AutomationProperties.Name="{Binding Text[SettingsGitHubToken]}" AutomationProperties.AutomationId="GitHubTokenInput" />
                         <Button Content="{Binding Text[SettingsSaveGitHubToken]}" IsEnabled="{Binding CanApply}" Click="OnApplyGitHubTokenClick"
-                                AutomationProperties.AutomationId="SaveGitHubTokenButton" />
+                                Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SaveGitHubTokenButton" />
                     </StackPanel>
                 </Border>
 
                 <!-- AI 接口配置 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding Text[SettingsAi]}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="{Binding Text[SettingsAiNotice]}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBox Header="{Binding Text[SettingsAiEndpoint]}" Text="{Binding AiEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 MaxLength="2048" IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="AiEndpointInput" />
-                        <TextBlock Text="{Binding Text[SettingsAiEndpointHint]}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBox Header="{Binding Text[SettingsAiModel]}" Text="{Binding AiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                 MaxLength="200" IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="AiModelInput" />
-                        <TextBlock Text="{Binding Text[SettingsAiApiKey]}" />
-                        <PasswordBox x:Name="AiApiKeyBox" IsEnabled="{Binding CanApply}" PasswordChanged="OnAiApiKeyChanged"
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xEA80;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[SettingsAi]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Text[SettingsAiNotice]}" Style="{StaticResource MutedCaptionStyle}" />
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Header="{Binding Text[SettingsAiEndpoint]}" Text="{Binding AiEndpoint, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="2048" IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="AiEndpointInput" />
+                            <TextBox Grid.Column="1" Header="{Binding Text[SettingsAiModel]}" Text="{Binding AiModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="200" IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="AiModelInput" />
+                        </Grid>
+                        <TextBlock Text="{Binding Text[SettingsAiEndpointHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                        <PasswordBox x:Name="AiApiKeyBox" Header="{Binding Text[SettingsAiApiKey]}"
+                                     IsEnabled="{Binding CanApply}" PasswordChanged="OnAiApiKeyChanged"
                                      AutomationProperties.Name="{Binding Text[SettingsAiApiKey]}" AutomationProperties.AutomationId="AiApiKeyInput" />
-                        <TextBlock Text="{Binding Text[SettingsAiKeyHint]}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding Text[SettingsAiKeyHint]}" Style="{StaticResource MutedCaptionStyle}" />
                         <Button Content="{Binding Text[SettingsSaveAi]}" IsEnabled="{Binding CanApply}" Click="OnApplyAiClick"
-                                AutomationProperties.AutomationId="SaveAiSettingsButton" />
+                                Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SaveAiSettingsButton" />
                     </StackPanel>
                 </Border>
 
                 <!-- 命令行运行环境 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding Text[SettingsPowerShellTitle]}" Style="{StaticResource SubtitleTextBlockStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xE756;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[SettingsPowerShellTitle]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
                         <TextBox Header="{Binding Text[SettingsPowerShell7Path]}"
                                  Text="{Binding PowerShell7Path, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                  MaxLength="2048" IsEnabled="{Binding CanApply}"
                                  AutomationProperties.AutomationId="PowerShell7PathInput" />
-                        <StackPanel Orientation="Horizontal" Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button Content="{Binding Text[SettingsPowerShellSave]}" IsEnabled="{Binding CanApply}" Click="OnApplyPowerShellClick"
-                                    AutomationProperties.AutomationId="SavePowerShellSettingsButton" />
+                                    Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SavePowerShellSettingsButton" />
                             <Button Content="{Binding Text[SettingsPowerShellDetect]}" IsEnabled="{Binding CanApply}" Click="OnDetectPowerShellClick"
                                     AutomationProperties.AutomationId="DetectPowerShellButton" />
                         </StackPanel>
-                        <TextBlock Text="{Binding Text[SettingsPowerShellHint]}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{Binding PowerShellStatus}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding Text[SettingsPowerShellHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                        <TextBlock Text="{Binding PowerShellStatus}" Style="{StaticResource MutedCaptionStyle}"
+                                   Visibility="{Binding PowerShellStatus, Converter={StaticResource StringToVisibility}}"
                                    AutomationProperties.AutomationId="PowerShellStatusText" />
-                        <TextBlock Text="{Binding PowerShellError}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                        <TextBlock Text="{Binding PowerShellError}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   Visibility="{Binding PowerShellError, Converter={StaticResource StringToVisibility}}"
                                    AutomationProperties.AutomationId="PowerShellErrorText" />
                     </StackPanel>
                 </Border>
 
                 <!-- 应用自更新 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{Binding Text[SelfUpdateTitle]}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="{Binding SelfUpdateCurrentVersion}" TextWrapping="Wrap"
-                                   AutomationProperties.AutomationId="SelfUpdateCurrentVersionText" />
-                        <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <FontIcon Glyph="&#xE895;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding Text[SelfUpdateTitle]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource PillBadgeStyle}"
+                                    Visibility="{Binding SelfUpdateCurrentVersion, Converter={StaticResource StringToVisibility}}">
+                                <TextBlock Text="{Binding SelfUpdateCurrentVersion}" FontSize="12"
+                                           AutomationProperties.AutomationId="SelfUpdateCurrentVersionText" />
+                            </Border>
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button Content="{Binding Text[SelfUpdateCheck]}" Command="{Binding CheckForUpdateCommand}"
                                     AutomationProperties.AutomationId="CheckForUpdateButton" />
                             <Button Content="{Binding Text[Cancel]}" Command="{Binding CancelSelfUpdateCommand}"
@@ -184,48 +273,56 @@
                         </StackPanel>
                         <ProgressBar IsIndeterminate="{Binding IsSelfUpdateIndeterminate}" Value="{Binding SelfUpdateProgressPercent}" Maximum="100"
                                      Visibility="{Binding IsSelfUpdateBusy, Converter={StaticResource BooleanToVisibility}}" />
-                        <StackPanel Spacing="4" Visibility="{Binding HasSelfUpdateCandidate, Converter={StaticResource BooleanToVisibility}}">
-                            <TextBlock Text="{Binding SelfUpdateCandidateVersion}" TextWrapping="Wrap"
-                                       AutomationProperties.AutomationId="SelfUpdateCandidateVersionText" />
-                            <HyperlinkButton Content="{Binding Text[SelfUpdateReleaseNotes]}"
-                                             NavigateUri="{Binding SelfUpdateReleaseNotesUrl}"
-                                             AutomationProperties.AutomationId="SelfUpdateReleaseNotesLink" />
+                        <StackPanel Spacing="6" Visibility="{Binding HasSelfUpdateCandidate, Converter={StaticResource BooleanToVisibility}}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding SelfUpdateCandidateVersion}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           AutomationProperties.AutomationId="SelfUpdateCandidateVersionText" />
+                                <HyperlinkButton Content="{Binding Text[SelfUpdateReleaseNotes]}"
+                                                 NavigateUri="{Binding SelfUpdateReleaseNotesUrl}" Padding="0" FontSize="12"
+                                                 AutomationProperties.AutomationId="SelfUpdateReleaseNotesLink" />
+                            </StackPanel>
                             <Button Content="{Binding Text[SelfUpdateDownload]}" Command="{Binding DownloadSelfUpdateCommand}"
-                                    AutomationProperties.AutomationId="DownloadUpdateButton" />
+                                    Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="DownloadUpdateButton" />
                         </StackPanel>
-                        <TextBlock Text="{Binding SelfUpdateVerificationBasis}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        <TextBlock Text="{Binding SelfUpdateVerificationBasis}" Style="{StaticResource MutedCaptionStyle}"
+                                   Visibility="{Binding SelfUpdateVerificationBasis, Converter={StaticResource StringToVisibility}}"
                                    AutomationProperties.AutomationId="SelfUpdateVerificationBasisText" />
-                        <TextBlock Text="{Binding SelfUpdateStatus}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding SelfUpdateStatus}" Style="{StaticResource MutedCaptionStyle}"
+                                   Visibility="{Binding SelfUpdateStatus, Converter={StaticResource StringToVisibility}}"
                                    AutomationProperties.AutomationId="SelfUpdateStatusText" />
-                        <TextBlock Text="{Binding SelfUpdateError}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding SelfUpdateError}" FontSize="12" TextWrapping="Wrap"
                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   Visibility="{Binding SelfUpdateError, Converter={StaticResource StringToVisibility}}"
                                    AutomationProperties.AutomationId="SelfUpdateErrorText" />
                         <StackPanel Spacing="4" Visibility="{Binding CanInstallSelfUpdate, Converter={StaticResource BooleanToVisibility}}">
                             <!-- 只有已通过 SHA-256 校验的安装包才会显示；点击后仍需在对话框里确认。 -->
                             <Button Content="{Binding Text[SelfUpdateInstall]}" IsEnabled="{Binding CanInstallSelfUpdate}"
-                                    Click="OnInstallSelfUpdateClick"
+                                    Click="OnInstallSelfUpdateClick" Style="{StaticResource AccentButtonStyle}"
                                     AutomationProperties.AutomationId="InstallUpdateButton" />
-                            <TextBlock Text="{Binding Text[SelfUpdateLaunchHint]}" TextWrapping="Wrap" FontSize="12"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{Binding Text[SelfUpdateLaunchHint]}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
                 <!-- 关于 -->
-                <Border Padding="20" CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <Border Style="{StaticResource SurfaceCardStyle}">
                     <StackPanel Spacing="8">
-                        <TextBlock Text="{Binding Text[AboutTitle]}" Style="{StaticResource SubtitleTextBlockStyle}" />
-                        <TextBlock Text="{Binding Text[AppDescription]}" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding RuntimeDescription}" TextWrapping="Wrap" FontSize="12"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xE946;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[AboutTitle]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Text[AppDescription]}" FontSize="13" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding RuntimeDescription}" Style="{StaticResource MutedCaptionStyle}" />
                     </StackPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>
+
         <!-- Feedback stays visible while the settings form scrolls. -->
-        <StackPanel Grid.Row="1" Margin="24,0,24,16" Spacing="8" MaxWidth="900" HorizontalAlignment="Center"
+        <StackPanel Grid.Row="1" Margin="28,0,28,16" Spacing="8" MaxWidth="860" HorizontalAlignment="Center"
                     Visibility="{Binding HasFeedback, Converter={StaticResource BooleanToVisibility}}">
             <InfoBar IsOpen="{Binding ErrorMessage, Converter={StaticResource MessageOpen}}" IsClosable="False"
                      Severity="Error" Message="{Binding ErrorMessage}" AutomationProperties.Name="{Binding ErrorMessage}"

@@ -1,44 +1,55 @@
 <UserControl x:Class="GitHubStore.App.Views.InstalledView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Padding="24" RowSpacing="16">
+    <Grid Padding="28,20,28,16" RowSpacing="16">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <!-- 页面标题与刷新按钮 -->
         <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding Text[InstalledTitle]}" Style="{StaticResource TitleTextBlockStyle}" />
-            <Button Grid.Column="1" Content="{Binding Text[InstalledScan]}" Command="{Binding RescanCommand}"
-                    AutomationProperties.AutomationId="RescanInstalledButton" />
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="3">
+                <TextBlock Text="{Binding Text[InstalledTitle]}" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock Text="{Binding Text[InstalledExternalNote]}" Style="{StaticResource MutedCaptionStyle}" />
+            </StackPanel>
+            <Button Grid.Column="1" Command="{Binding RescanCommand}" VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="RescanInstalledButton">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                    <TextBlock Text="{Binding Text[InstalledScan]}" />
+                </StackPanel>
+            </Button>
         </Grid>
 
-        <InfoBar Grid.Row="1" IsOpen="True" IsClosable="False" Severity="Informational"
-                 Message="{Binding Text[InstalledExternalNote]}" />
-
-        <Grid Grid.Row="2" ColumnSpacing="12">
+        <!-- 搜索与排序对齐工具栏 -->
+        <Grid Grid.Row="1" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox PlaceholderText="{Binding Text[InstalledFilter]}"
                             Text="{Binding Filter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            QueryIcon="Find" VerticalAlignment="Bottom"
+                            QueryIcon="Find" VerticalAlignment="Center"
                             AutomationProperties.Name="{Binding Text[InstalledFilter]}" />
-            <ComboBox Grid.Column="1" MinWidth="180" VerticalAlignment="Bottom"
-                      Header="{Binding Text[Sort]}"
-                      ItemsSource="{Binding SortOptions}"
-                      SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
-                      DisplayMemberPath="Label"
-                      AutomationProperties.AutomationId="InstalledSortComboBox"
-                      AutomationProperties.Name="{Binding Text[Sort]}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Text[Sort]}" Style="{StaticResource MutedCaptionStyle}" VerticalAlignment="Center" />
+                <ComboBox MinWidth="172" VerticalAlignment="Center"
+                          ItemsSource="{Binding SortOptions}"
+                          SelectedItem="{Binding SelectedSortOption, Mode=TwoWay}"
+                          DisplayMemberPath="Label"
+                          AutomationProperties.AutomationId="InstalledSortComboBox"
+                          AutomationProperties.Name="{Binding Text[Sort]}" />
+            </StackPanel>
         </Grid>
 
-        <!-- 单列列表直接展示版本与卸载、更新、回退三个操作，不再占用右侧详情栏。 -->
-        <ListView x:Name="ProgramList" Grid.Row="3" ItemsSource="{Binding InstalledItems}"
+        <!-- 单列现代应用列表 -->
+        <ListView x:Name="ProgramList" Grid.Row="2" ItemsSource="{Binding InstalledItems}"
                   SelectionMode="None" HorizontalContentAlignment="Stretch"
                   AutomationProperties.Name="{Binding Text[InstalledTitle]}">
             <ListView.ItemContainerStyle>
@@ -50,19 +61,17 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate>
-                    <Border Padding="16" CornerRadius="8"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <Grid ColumnSpacing="24" MinHeight="56">
+                    <Border Style="{StaticResource CompactCardStyle}">
+                        <Grid ColumnSpacing="20" MinHeight="48">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="220" />
-                                <ColumnDefinition Width="150" />
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="*" MinWidth="200" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock Text="{Binding DisplayName}" FontSize="16" FontWeight="SemiBold"
+                            <!-- 应用名称与安装时间 -->
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="3">
+                                <TextBlock Text="{Binding DisplayName}" FontSize="15" FontWeight="SemiBold"
                                            TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding InstalledAtText}" FontSize="12"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -70,29 +79,39 @@
                                            TextWrapping="Wrap" />
                             </StackPanel>
 
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="{Binding Text[InstalledCurrentVersion]}" FontSize="12"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding CurrentVersion}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <!-- 当前版本 → 最新版本 对比胶囊 -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" MinWidth="92">
+                                    <TextBlock Text="{Binding Text[InstalledCurrentVersion]}" FontSize="11"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    <Border Style="{StaticResource PillBadgeStyle}" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding CurrentVersion}" FontSize="12" FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
+                                <FontIcon Glyph="&#xE72A;" FontSize="11" VerticalAlignment="Bottom" Margin="0,0,0,7"
+                                          Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <StackPanel Spacing="2" MinWidth="92">
+                                    <TextBlock Text="{Binding Text[InstalledLatestVersion]}" FontSize="11"
+                                               Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                    <Border Style="{StaticResource PillBadgeStyle}" HorizontalAlignment="Left">
+                                        <TextBlock Text="{Binding LatestVersion}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    </Border>
+                                </StackPanel>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="{Binding Text[InstalledLatestVersion]}" FontSize="12"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Text="{Binding LatestVersion}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8"
-                                        VerticalAlignment="Center">
-                                <Button Content="{Binding Text[InstalledUninstall]}" Tag="{Binding}"
-                                        IsEnabled="{Binding CanUninstall}" Click="OnUninstallClick"
-                                        AutomationProperties.AutomationId="UninstallButton" />
+                            <!-- 清晰层级的操作按钮 -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button Content="{Binding Text[InstalledUpdate]}" Tag="{Binding}"
                                         IsEnabled="{Binding CanUpdate}" Click="OnUpgradeClick"
+                                        Style="{StaticResource AccentButtonStyle}"
                                         AutomationProperties.AutomationId="UpgradeButton" />
                                 <Button Content="{Binding Text[InstalledRollback]}" Tag="{Binding}"
                                         IsEnabled="{Binding CanRollback}" Click="OnRollbackClick"
                                         AutomationProperties.AutomationId="RollbackButton" />
+                                <Button Content="{Binding Text[InstalledUninstall]}" Tag="{Binding}"
+                                        IsEnabled="{Binding CanUninstall}" Click="OnUninstallClick"
+                                        AutomationProperties.AutomationId="UninstallButton" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -100,10 +119,13 @@
             </ListView.ItemTemplate>
         </ListView>
 
-        <StackPanel Grid.Row="4" Spacing="8">
+        <!-- 底部进度与反馈 -->
+        <StackPanel Grid.Row="3" Spacing="6">
             <ProgressBar IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
-            <TextBlock Text="{Binding ErrorMessage}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding StatusMessage}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       TextWrapping="Wrap" Visibility="{Binding ErrorMessage, Converter={StaticResource StringToVisibility}}" />
+            <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedCaptionStyle}"
+                       Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}" />
         </StackPanel>
     </Grid>
 </UserControl>
