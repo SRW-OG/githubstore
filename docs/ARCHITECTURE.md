@@ -2,29 +2,35 @@
 
 [项目说明](../README.md) · [启动器使用](LAUNCHER.md) · [安装与缓存](INSTALLATION.md) · [AI 使用](AI.md) · [待办](ROADMAP.md) · [开发与验证](../DEVELOPMENT.md)
 
-核对日期：2026-11-02；本文描述当前工作区实现。公开发布、本地安装包与最新源码的差异见 [产物状态](CHANGELOG.md#当前产物与验证边界)。
+核对日期：2026-12-15；本文描述当前工作区实现。公开发布、本地安装包与最新源码的差异见 [产物状态](CHANGELOG.md#当前产物与验证边界)。
 
 ## 1. 框架与依赖
 
-应用使用 .NET 8、WinUI 3、MVVM Toolkit 和轻量 DI，运行在单个进程中。安装器、winget 和 aria2 按需启动，没有常驻后台服务或 IPC。
+应用使用 .NET 8、WinUI 3、MVVM Toolkit、Microsoft.Data.Sqlite 和轻量 DI，运行在单个进程中。安装器、winget 和 aria2 按需启动，没有常驻后台服务或 IPC。
 
 | 项目 | 当前职责 |
 |---|---|
 | App | 页面、ViewModel、组合根、设置与本地化；下载、安装、注册表卸载、进程、AI、趋势源和 Markdown 渲染实现 |
-| Core | 不可变领域模型与服务契约、GitHub 目录、选包规则、命令行拆分等纯逻辑 |
+| Core | 不可变领域模型与服务契约、GitHub 目录与版本探测、选包规则、内置精选库、命令行拆分等纯逻辑 |
+| Persistence | 基于 `Microsoft.Data.Sqlite` 的单库（`githubstore.db`）建表与各仓储实现 |
 | Platform.Win32 | 运行环境、DPI、窗口操作、CurrentUser DPAPI 凭据保护、只读 PE 图标提取与 Windows Shell 图标读取 |
-| Core.Tests | 引用 Core、Platform.Win32，并链接部分 App 服务、ViewModel 和纯规则源码进行测试 |
+| SeedDb（`tools/`） | 构建期工具，将 `CuratedCatalog.seed.json` 预编译为安装包内置种子库 `seed\githubstore.db` |
+| Core.Tests | 引用 Core、Persistence、Platform.Win32，并链接部分 App 服务、ViewModel 和纯规则源码进行测试 |
 
 ```mermaid
 flowchart LR
     App[App：界面与服务实现] --> Core[Core：契约与纯逻辑]
+    App --> Persistence[Persistence：SQLite 持久化]
     App --> Win32[Platform.Win32：窗口、DPAPI、PE 与 Shell 图标读取]
+    Persistence --> Core
+    SeedDb[tools/SeedDb] --> Persistence
     Tests[Core.Tests] --> Core
+    Tests --> Persistence
     Tests --> Win32
     Linked[部分 App 源码] -. 编译链接 .-> Tests
 ```
 
-Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core。注册表和进程代码仍在 App。
+Core 不引用 App、Persistence 或 Platform.Win32；Platform.Win32 当前也不引用 Core。注册表和进程代码仍在 App。
 
 应用为 unpackaged：`WindowsAppSDKSelfContained=true`，随应用携带 Windows App SDK；`SelfContained=false`，仍需机器上的 .NET 8 运行时。项目配置包含 x64、ARM64，实际设备验收范围见 [开发与验证](../DEVELOPMENT.md)。
 
@@ -32,8 +38,8 @@ Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core�
 
 | 能力 | 当前范围 |
 |---|---|
-| 软件目录 | 随包 123 个条目；分类、排序与字符串搜索；排行榜/分类每页 10 条、排行榜在前 60 名快照内分页；支持手动添加公开 GitHub 仓库、刷新和 HTTPS JSON 目录同步 |
-| 导航与设置 | 设置固定在侧栏底部并与分类分隔；设置内容区最大宽度 900 DIP、水平居中；原生标题栏跟随实际深浅主题，高对比度回退系统配色 |
+| 软件目录 | 随包 124 个条目（内置种子数据库 `seed\githubstore.db` 与内嵌 `CuratedCatalog.seed.json`）；分类、排序与字符串搜索；排行榜/分类每页 10 条、排行榜在前 60 名快照内分页；支持手动添加公开 GitHub 仓库与本地刷新；已移除远端 `catalog.json` 同步 |
+| 导航与设置 | 设置固定在侧栏底部并与分类分隔；设置内容区最大宽度 900 DIP、水平居中；仅保留用户高频配置（外观与语言、目录与缓存、下载与代理按需展开、GitHub Token、AI 接口、PowerShell 7、应用自更新与关于），移除维护工具、P2P 占位与过时免责卡片；原生标题栏跟随实际深浅主题，高对比度回退系统配色 |
 | 软件卡片 | 展示仓库事实与按需加载的实际图片；点击打开中文 README，下载、安装与 AI 助手在详情中操作 |
 | 趋势首页 | Trendshift 每日榜和 Star History 每周新增 Star 独立获取；失败显示带原统计日期的缓存或随包快照 |
 | 下载与安装 | HTTP、内嵌 aria2、可选 Xget 与代理；持久安装包缓存；ZIP、便携 EXE 与交互式 EXE/MSI 首次安装 |
@@ -69,11 +75,11 @@ Core 不引用 App 或 Platform.Win32；Platform.Win32 当前也不引用 Core�
 
 每条记录的 `Curation` 保存推荐来源与核验范围。推荐只证明来源提到过该软件；知乎搜索索引摘要、平台正文或视频简介按实际取得方式区分。软件清单见 [软件库](LIBRARY.md)，原始证据和许可限制见 [来源核验](CURATION.md)。
 
-### 远端软件目录库
+### 本地 SQLite 目录与免配额版本探测
 
-[同步服务](../src/GitHubStore.Core/Catalog/GitHubCatalogService.LibrarySync.cs) 使用设置中的 `CatalogLibraryUrl`；[默认设置](../src/GitHubStore.App/Services/Preferences/AppPreferences.cs) 指向本仓库 `catalog/catalog.json` 的 HTTPS Raw 地址，并默认开启启动后台同步。支持手动同步和本地展示后的后台同步；用户明确清空并保存地址后停止同步，不把主动退出恢复成默认地址。仅接受 HTTPS JSON，限 30 秒、8 MiB，完整解析校验后才原子更新目录，失败或取消保留旧目录。
+软件目录、集合状态与 GitHub API 条件缓存统一写入 `%LOCALAPPDATA%\GitHubStore\githubstore.db`（`catalog_apps`、`catalog_state`、`catalog_api_cache` 表）。全新安装时 [SeedDatabaseBootstrap](../src/GitHubStore.App/Services/SeedDatabaseBootstrap.cs) 在数据目录尚无数据库且无旧版 JSON 时，自动复制随安装包附带的 `seed\githubstore.db`；从旧版本升级时跳过种子复制，由首次启动迁移流程将旧 `github-catalog.json` / `github-api-cache.json` 完整迁入 SQLite 并改名备份。
 
-远端集合替换已同步/内置集合，删除记录保留；安装登记不参与合并。手动条目分两种处理：远端库未收录时整条保留；远端库已收录同一仓库时合并为一条并以远端条目为准（仓库元数据、策展说明、分类归属与策略都取远端，首次合并保留用户的描述覆盖与多分类选择；之后再次同步采用远端内容），手动标记随即取消，同步结果用 `MergedManualCount` 报告合并数量。目录与 API 缓存写入 `githubstore.db`（`catalog_*` 表）；远端库下载使用 `ETag`/`If-Modified-Since` 条件请求，未变化返回 304 时不重写缓存。另提供免 GitHub REST API 配额的版本探测（网页 `releases/latest` 重定向 / `releases.atom`），结果缓存于 `catalog_probe` 并带 TTL。格式和维护见 [目录库说明](../catalog/README.md)。
+客户端已移除远端 `catalog.json` 在线同步逻辑与对应设置项（[PreferencesService](../src/GitHubStore.App/Services/Preferences/PreferencesService.cs) 在读取旧设置时自动忽略遗留同步键，`catalog_state` 表保留可空历史列以兼容既有数据库文件）。另由 [GitHubVersionProbe](../src/GitHubStore.Core/Catalog/GitHubVersionProbe.cs) 提供免 GitHub REST API 配额的版本探测（网页 `releases/latest` 重定向 / `releases.atom`），结果缓存于 `catalog_probe` 并带 TTL。
 
 ### README 与 AI 摘要
 
@@ -182,7 +188,7 @@ winget 从当前用户注册的 Windows App Installer 定位，必要时用 Wind
 
 GitHub 包的首次安装不覆盖已有目标；受支持绿色/便携安装已接通显式升级和上一版本回退，使用暂存、目录切换、回执更新与恢复日志，具体支持边界见 [安装说明](INSTALLATION.md#升级与回退绿色便携安装) 和 [优化实施记录](OPTIMIZATION-PROGRESS.md)。该能力不等于所有已安装应用均可自动更新：外部 EXE/MSI 升级、声明 PreservePaths 的保留式升级、目录迁移等仍有限制。外部安装器可忽略预填目录或提前返回，取消等待不等于回滚；GitHub 安装成功仍须核验目标入口，登记失败保留文件并提示残留。
 
-截至 2026-12-09，本次交付版本 v0.1.34 已完成 Release x64 应用与测试项目构建（0 警告、0 错误）、1,962 项完整回归（0 失败、0 跳过），以及客户端自包含发布 / Inno Setup 打包；测试报告为 [inprocess-Release-x64.json](../artifacts/test-results/inprocess-Release-x64.json)。本版修复安装器（EXE/MSI）应用内升级被“目标目录/应用登记已存在”拦截的问题：升级允许覆盖已有安装并沿用原安装登记，安装后按 `executableRelativePath` 记录正确主程序；保留中文软件介绍、GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 123 条与 Electron `win32-x64` 选包修复；本次为实际重跑构建与测试。
+截至 2026-12-15，当前工作区已完成 SQLite 统一存储（`GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`）、设置菜单精简与远端 `catalog.json` 同步移除；Debug x64 全解决方案（6 个项目）构建 **0 警告、0 错误**，同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。最新已打包安装产物仍为 2026-12-09 生成的 v0.1.34（当时 Release x64 完整回归 1,962 项通过），尚未针对本轮改动重新打包或执行安装卸载全流程验收。
 
 v0.1.31 自包含安装包已生成，大小与 SHA-256 见 [安装包状态](../packaging/README.md#当前产物状态2026-12-02)。自动化测试与发布输出不替代安装器安装/卸载全流程或逐款第三方安装验收；本节不宣称这些人工验收已完成。
 

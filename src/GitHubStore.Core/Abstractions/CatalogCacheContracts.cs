@@ -10,9 +10,6 @@ public sealed record CatalogCacheSnapshot
     public required IReadOnlyList<string> SuppressedRepositoryKeys { get; init; }
     public IReadOnlyList<string>? LibraryRepositoryKeys { get; init; }
     public required IReadOnlyList<string> ManualRepositoryKeys { get; init; }
-    /// <summary>远端软件库文件的 ETag（用于 If-None-Match，未变化时返回 304）。</summary>
-    public string? LibraryETag { get; init; }
-    public DateTimeOffset? LibraryLastModified { get; init; }
 }
 
 /// <summary>GitHub API 元数据缓存的一条记录（releases/tags 等），带 ETag 用于条件请求。</summary>
@@ -24,7 +21,7 @@ public sealed record LatestVersionInfo(
 
 /// <summary>
 /// 软件目录相关的 SQLite 存储。目录快照按“一条应用一行”的规范化行存 JSON 负载，
-/// 并保留 library ETag/Last-Modified、每应用 fetched_at，以及 API 缓存与版本探测结果。
+/// 并保留每应用 fetched_at，以及 API 缓存与版本探测结果。
 /// </summary>
 public interface ICatalogDatabase
 {

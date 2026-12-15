@@ -13,7 +13,7 @@ namespace GitHubStore.Core.Catalog;
 /// Public GitHub repository metadata with an offline seed and an atomic per-user cache.
 /// Repository membership is local user data, not a signed software source or install approval.
 /// </summary>
-public sealed partial class GitHubCatalogService : ICatalogService, ISearchService, IRepositoryCatalogService, ICatalogLibrarySyncService, IPackagePolicyCatalogService
+public sealed partial class GitHubCatalogService : ICatalogService, ISearchService, IRepositoryCatalogService, IPackagePolicyCatalogService
 {
     public static SourceInstanceId ManualSourceId { get; } = new(new Guid("bf1d349a-2696-40b5-98ac-b8f37e904d86"));
     private static readonly JsonSerializerOptions CacheJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -28,8 +28,6 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
     private readonly string _cachePath;
     private readonly string _apiCachePath;
     private readonly ICatalogDatabase? _database;
-    private string? _libraryETag;
-    private DateTimeOffset? _libraryLastModified;
     private readonly SemaphoreSlim _gate = new(1, 1);
     // 近期 releases/tags 响应：键为请求 path，值保留 ETag 与原始正文，用于条件请求与本地缓存。
     private readonly Dictionary<string, ApiCacheEntry> _apiCache = new(StringComparer.Ordinal);
@@ -81,8 +79,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
                 if (snapshot is not null)
                 {
                     loaded = new LoadedState(2, snapshot.Entries.ToArray(), snapshot.SuppressedRepositoryKeys.ToArray(),
-                        snapshot.LibraryRepositoryKeys?.ToArray(), snapshot.ManualRepositoryKeys.ToArray(),
-                        snapshot.LibraryETag, snapshot.LibraryLastModified);
+                        snapshot.LibraryRepositoryKeys?.ToArray(), snapshot.ManualRepositoryKeys.ToArray());
                 }
             }
             if (loaded is null && File.Exists(_cachePath))
@@ -104,8 +101,6 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
                 try
                 {
                     (entries, suppressed, libraryKeys, manualKeys) = ApplyLoadedState(loaded, seeds);
-                    _libraryETag = loaded.LibraryETag;
-                    _libraryLastModified = loaded.LibraryLastModified;
                 }
                 catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or RepositoryCatalogException)
                 {
@@ -150,7 +145,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         var cache = JsonSerializer.Deserialize<CacheEnvelope>(json, CacheJson);
         if (cache is null || cache.Entries is null) throw new JsonException("Invalid cache schema.");
         return new LoadedState(cache.SchemaVersion, cache.Entries, cache.SuppressedRepositoryKeys,
-            cache.LibraryRepositoryKeys, cache.ManualRepositoryKeys, null, null);
+            cache.LibraryRepositoryKeys, cache.ManualRepositoryKeys);
     }
 
     /// <summary>把快照/旧文件内容还原为当前成员集合并复用原有校验（损坏即抛，不覆盖原数据）。</summary>
@@ -674,8 +669,6 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
                     SuppressedRepositoryKeys = suppressedRepositoryKeys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray(),
                     LibraryRepositoryKeys = librarySnapshot,
                     ManualRepositoryKeys = manualSnapshot,
-                    LibraryETag = _libraryETag,
-                    LibraryLastModified = _libraryLastModified,
                 }, ct).ConfigureAwait(false);
                 LastCacheError = null;
             }
@@ -774,11 +767,20 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
             _ => throw new ArgumentOutOfRangeException(nameof(sort)),
         }).ThenBy(a => a.Id.ToString(), StringComparer.Ordinal);
 
+    private static HashSet<string> ValidateMembershipKeys(string[] keys)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in keys)
+            if (key is null || RepositoryAddress.Parse(key).Key != key.ToLowerInvariant() || !result.Add(key))
+                throw new JsonException("Invalid repository membership key.");
+        return result;
+    }
+
     private sealed record CacheEnvelope(int SchemaVersion, AppDetail[] Entries, string[]? SuppressedRepositoryKeys = null,
         string[]? LibraryRepositoryKeys = null, string[]? ManualRepositoryKeys = null);
     /// <summary>统一的加载结果，来自 SQLite 快照或旧 JSON 文件；由 <c>ApplyLoadedState</c> 复用同一套校验。</summary>
     private sealed record LoadedState(int SchemaVersion, AppDetail[] Entries, string[]? SuppressedRepositoryKeys,
-        string[]? LibraryRepositoryKeys, string[]? ManualRepositoryKeys, string? LibraryETag, DateTimeOffset? LibraryLastModified);
+        string[]? LibraryRepositoryKeys, string[]? ManualRepositoryKeys);
     /// <summary>为某个 API path 保留的 ETag 与响应正文，用于条件请求和本地缓存。</summary>
     private sealed record ApiCacheEntry(string? ETag, string Body, DateTimeOffset FetchedAt);
     private sealed record ApiCacheEnvelope(int SchemaVersion, Dictionary<string, ApiCacheEntry>? Entries);

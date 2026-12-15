@@ -419,15 +419,11 @@ public sealed class CuratedCatalogTests
 
     private static string Key(Abstractions.App app) => $"{app.Owner}/{app.Repo}".ToLowerInvariant();
     private static string CachePath(TempDirectory directory) => directory.Combine("github-catalog.json");
-    // The hosted catalog file is the source that was assembled from the client's runtime catalog; entries it
-    // contributed keep a placeholder id for the numeric field the API projection does not carry.
+    // Entries contributed from the client's runtime catalog keep a negative placeholder id for the numeric field.
     private static HashSet<string> ReadLocalContributedNames()
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "GitHubStore.sln"))) root = root.Parent;
-        if (root is null) throw new InvalidOperationException("The repository root could not be located.");
-        var path = Path.Combine(root.FullName, "catalog", "catalog.json");
-        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        using var stream = OpenEmbedded();
+        using var document = JsonDocument.Parse(stream);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in document.RootElement.GetProperty("entries").EnumerateArray())
         {

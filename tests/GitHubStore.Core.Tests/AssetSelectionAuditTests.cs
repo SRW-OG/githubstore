@@ -49,7 +49,7 @@ public sealed class AssetSelectionAuditTests
     }
 
     private static string FindCatalogPath()
-        => Path.Combine(FindRepositoryRoot(), "catalog", "catalog.json");
+        => Path.Combine(FindRepositoryRoot(), "src", "GitHubStore.Core", "Catalog", "CuratedCatalog.seed.json");
 
     private static string FindRepositoryRoot()
     {

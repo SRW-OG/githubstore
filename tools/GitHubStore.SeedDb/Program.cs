@@ -3,11 +3,11 @@ using GitHubStore.Core.Catalog;
 using GitHubStore.Persistence;
 using Microsoft.Data.Sqlite;
 
-// 构建期工具：从 catalog/catalog.json 生成一份带软件目录的 githubstore.db，供安装包内置。
-// 用法：GitHubStore.SeedDb <catalog.json> <outputDirectory>
+// 构建期工具：从精选目录种子 JSON 生成一份带软件目录的 githubstore.db，供安装包内置。
+// 用法：GitHubStore.SeedDb <CuratedCatalog.seed.json> <outputDirectory>
 if (args.Length < 2)
 {
-    Console.Error.WriteLine("Usage: GitHubStore.SeedDb <catalog.json> <outputDirectory>");
+    Console.Error.WriteLine("Usage: GitHubStore.SeedDb <CuratedCatalog.seed.json> <outputDirectory>");
     return 2;
 }
 
@@ -44,8 +44,6 @@ await database.SaveSnapshotAsync(new CatalogCacheSnapshot
     SuppressedRepositoryKeys = [],
     LibraryRepositoryKeys = libraryKeys,
     ManualRepositoryKeys = [],
-    LibraryETag = null,
-    LibraryLastModified = null,
 });
 
 var dbPath = Path.Combine(outputDirectory, "githubstore.db");

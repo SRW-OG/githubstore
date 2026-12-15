@@ -18,7 +18,7 @@ public sealed partial class MainPage : Page, IDisposable
     private bool _suppressNavigationSelection;
 
     public MainPage(ShellViewModel viewModel, AddRepositoryViewModel addRepository, WindowsRuntimeInfo runtime,
-        IDownloadService downloads, IManagedAppLauncher launcherRegistry)
+        IManagedAppLauncher launcherRegistry)
     {
         _viewModel = viewModel;
         _addRepository = addRepository;
@@ -26,10 +26,8 @@ public sealed partial class MainPage : Page, IDisposable
             $"{runtime.OperatingSystemDescription} · {runtime.Architecture} · {runtime.FrameworkDescription}";
         InitializeComponent();
         DataContext = viewModel;
-        PreferencesView.Aria2Probe = downloads.ProbeAria2Async;
         viewModel.Settings.RuntimeDescription = viewModel.RuntimeDescription;
         Launcher.Attach(launcherRegistry);
-        viewModel.Settings.CatalogLibrarySynchronized += OnCatalogLibrarySynchronized;
         Navigation.SelectedItem = Navigation.MenuItems[0];
         // 分类区与设置之间只保留 FooterMenuItems 里那一条显式分隔线：
         // 把模板自带的 VisualItemsSeparator 固定隐藏，避免它在某些布局状态下
@@ -56,7 +54,6 @@ public sealed partial class MainPage : Page, IDisposable
             if (_disposed) return;
             RebuildCategoryItems();
             _viewModel.Text.LanguageChanged += OnLanguageChanged;
-            _ = _viewModel.Settings.SyncCatalogLibraryAtStartupAsync(_lifetime.Token);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)
@@ -72,19 +69,6 @@ public sealed partial class MainPage : Page, IDisposable
     private async Task InitializeDiscoveryAsync()
     {
         try { await _viewModel.Home.InitializeAsync(_lifetime.Token); }
-        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "目录同步完成的 UI 事件，异常在处理器内捕获。")]
-    private async void OnCatalogLibrarySynchronized(object? sender, EventArgs args)
-    {
-        if (_disposed) return;
-        try
-        {
-            await _viewModel.Catalog.LoadAsync(_lifetime.Token);
-            if (!_disposed) await _viewModel.Launcher.RefreshEntriesAsync(_lifetime.Token);
-        }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine(ex); }
     }
@@ -247,7 +231,6 @@ public sealed partial class MainPage : Page, IDisposable
         if (_disposed) return;
         _disposed = true;
         _viewModel.Text.LanguageChanged -= OnLanguageChanged;
-        _viewModel.Settings.CatalogLibrarySynchronized -= OnCatalogLibrarySynchronized;
         _lifetime.Cancel();
         DiscoveryHome.Dispose();
         Launcher.Dispose();

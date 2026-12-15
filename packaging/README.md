@@ -5,8 +5,8 @@
 
 安装包包含 .NET 8 和 Windows App SDK 运行库，不要求目标电脑安装 .NET SDK。
 开始菜单会创建 GitHubStore 入口，桌面快捷方式为可选项；Windows“已安装的应用”中提供卸载入口。
-卸载只删除客户端安装文件与快捷方式，保留 `%LOCALAPPDATA%\GitHubStore` 中的用户数据、
-下载缓存和用户通过客户端安装的软件。手动启动器记录 `manual-launcher.json`、启动次数及旧配置 `launcher-customizations.json` 同属用户数据，卸载客户端不会清空；移除启动器入口与卸载客户端/第三方软件是不同操作。
+卸载只删除客户端安装文件与快捷方式，保留 `%LOCALAPPDATA%\GitHubStore` 中的用户数据（`githubstore.db`、旧版迁移备份等）、
+下载缓存和用户通过客户端安装的软件。启动器手动入口、启动次数及历史自定义数据同属用户数据，卸载客户端不会清空；移除启动器入口与卸载客户端/第三方软件是不同操作。
 
 ## 当前产物状态（2026-12-09）
 
@@ -66,4 +66,4 @@ Release x64 测试项目构建 0 警告、0 错误，完整回归 **1908 通过�
 
 ### 内置种子数据库
 
-打包脚本会用 `tools/GitHubStore.SeedDb` 从 [catalog/catalog.json](../catalog/catalog.json) 生成一份含软件目录的 `githubstore.db`，放进发布目录的 `seed\githubstore.db`，并随 `[Files]` 一起装到 `{app}\seed`。程序首次启动时，如果 `%LOCALAPPDATA%\GitHubStore\githubstore.db` 还不存在，会把这份种子数据库复制过去，因此新装用户无需等待首次联网同步即可看到完整目录。已有的用户数据库（含升级场景）不会被覆盖；采用失败也不会阻止启动，程序会按正常流程自行创建数据库。
+打包脚本会用 `tools/GitHubStore.SeedDb` 从 [CuratedCatalog.seed.json](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 生成一份含软件目录的 `githubstore.db`，放进发布目录的 `seed\githubstore.db`，并随 `[Files]` 一起装到 `{app}\seed`。程序首次启动时，如果 `%LOCALAPPDATA%\GitHubStore\githubstore.db` 尚不存在且无旧版 JSON 数据，会把这份种子数据库复制过去，新装用户离线即可看到完整目录。已有的用户数据库（含旧版升级迁移场景）不会被覆盖；采用失败也不会阻止启动，程序会按正常流程自行创建数据库并回退到内嵌种子资源。

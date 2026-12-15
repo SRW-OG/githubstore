@@ -2,18 +2,21 @@
 
 <img src="docs/images/app-icon.png" alt="GitHubStore 图标" width="96" height="96" align="right">
 
-Windows GitHub 软件目录与管理客户端，使用 **C# / .NET 8 + WinUI 3**。支持目录同步、README AI 摘要、下载与首次安装、绿色/便携应用的显式升级与上一版本回退，以及独立的 **winget 图形搜索、详情与安装界面**。当前仍处于开发阶段，真实兼容性与验收边界见下文。
+Windows GitHub 软件目录与管理客户端，使用 **C# / .NET 8 + WinUI 3 + SQLite**。支持本地软件目录与种子库、README AI 摘要、下载与首次安装、绿色/便携与安装器应用的显式升级与回退，以及独立的 **winget 图形搜索、详情与安装界面**。当前仍处于开发阶段，真实兼容性与验收边界见下文。
 
-> 文档核对日期：2026-12-09，本次交付版本 **v0.1.34**，修复安装器（EXE/MSI）应用内升级被“目标目录或应用登记已存在”拦截的问题：升级时允许覆盖已有安装并沿用原安装登记，安装后按 `executableRelativePath` 记录正确主程序；保留 v0.1.33/v0.1.32 的安装器升级、中文软件介绍，以及 GitHub 访问令牌、命令行工具 PowerShell 启动、启动器失效条目移除、软件库 **123 条**与 Electron `win32-x64` 选包修复。Windows x64 Release 自包含安装包已生成，Release 完整回归 **1962 项通过**；本次未执行新包安装卸载全流程或逐款第三方安装验收。
+> 文档核对日期：2026-12-15。当前源码在 **v0.1.34** 基础上已完成 **SQLite 统一存储**（`githubstore.db` 与安装包内置 `seed\githubstore.db`）、**设置菜单精简**与**移除远端 `catalog.json` 同步**，软件库为 **124 条**，Debug x64 全解决方案（6 个项目）构建 0 警告 0 错误，同进程完整回归 **1,940 项通过**（0 失败、0 跳过）；最新已打包安装产物仍为 v0.1.34，尚未针对本次改动重新打包或执行全流程人工验收。
 
 ## 最近更新
 
+- **SQLite 统一存储与内置种子库**：应用设置（DPAPI 保护）、启动器安装回执/手动入口/自定义配置、软件目录与 GitHub API 缓存、免配额版本探测、下载队列及 AI 缓存统一迁移到 `%LOCALAPPDATA%\GitHubStore\githubstore.db`（WAL 模式）；旧版 JSON 文件在首次启动时一次性迁移入库并备份为 `*.migrated-*.bak`。安装包随包携带由 [内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 构建的 `seed\githubstore.db`，全新安装首次启动即用。
+- **移除远端 `catalog.json` 同步**：不再维护和联网同步远端 `catalog/catalog.json`，删除远端目录同步代码与设置页对应卡片；旧配置中的相关字段在读取时自动忽略，不影响升级兼容。软件目录由内置种子库/本地 SQLite 与手动添加/刷新维护。
+- **精简设置菜单**：移除面向维护者的软件库检查/导出/规则编辑器、未实现的 P2P 占位项、冗余的“保存外观 / 刷新占用 / 检查内置组件”按钮及过时的“当前行为”卡片；未启用自定义代理时自动折叠代理表单；合并自更新重复进度条；按常用频率重排设置卡片。
 - **中文软件介绍**：软件卡片与详情优先展示库内中文策展说明；缺少中文时才回退到仓库原文，不再在中文界面显示英文仓库简介。
 - **安装器应用内升级**：已安装页对 EXE/MSI 安装的软件显示最新版本，并提供“更新”（下载并运行新的安装包，可能请求管理员授权）；绿色/便携安装仍走整目录替换与回退路径。
-- **GitHub 访问令牌与额度提示**：设置中可填入可选 GitHub 个人访问令牌（DPAPI 加密保存），认证后 API 额度从匿名 60 次/小时提升到 5000 次/小时，显著减少“API 额度不足”。限流提示区分“额度剩余 0，HH:mm 重置”和“请求过快，请 N 秒后重试”；后台批量刷新按仓库串行限速并对次级限流自动退避重试。GitHub 元数据（releases/tags）增加本地条件缓存（ETag/304），减少重复请求；预览与添加程序时强制刷新，避免本地缓存掩盖新版本。
+- **GitHub 访问令牌与额度提示**：设置中可填入可选 GitHub 个人访问令牌（DPAPI 加密保存），认证后 API 额度从匿名 60 次/小时提升到 5000 次/小时，显著减少“API 额度不足”。限流提示区分“额度剩余 0，HH:mm 重置”和“请求过快，请 N 秒后重试”；后台批量刷新按仓库串行限速并对次级限流自动退避重试。GitHub 元数据（releases/tags）保留本地条件缓存（ETag/304），减少重复请求；预览与添加程序时强制刷新，避免本地缓存掩盖新版本。
 - **启动器移除失效条目**：安装的程序在启动器中的程序文件被删除或移动后，右键新增“从启动器移除”。受管条目只移除安装登记（同时从已安装页和启动器消失），不会删除任何程序或用户文件，也不更改 Windows 卸载登记；程序仍可用时该操作不出现。手动条目行为不变。
 - **命令行工具启动**：手动添加支持 `.exe` / `.lnk` / `.vbs`；按 PE `Subsystem` 字段自动识别控制台程序，在所选 PowerShell 中运行（优先 Windows Terminal 新标签页，回退 PowerShell 控制台），可选择“自动识别 / 直接启动 / 在 PowerShell 中运行”并决定执行后是否保留窗口。设置中新增“命令行运行环境”，可检测并保存 PowerShell 7（`pwsh.exe`）路径，留空使用系统 Windows PowerShell。命令行工具暂不支持以管理员身份运行。
-- **软件库 124 条**：并入本机客户端 15 个手工添加的公开仓库，[内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json)与[仓库目录文件](catalog/catalog.json)均为 124 条并逐字节一致。
+- **软件库 124 条**：维护在 [内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json)，并在打包时由 `tools/GitHubStore.SeedDb` 生成安装包内置种子数据库 `seed\githubstore.db`。
 - **Windows 选包修复**：修复 Electron 风格 `win32-x64` 产物被误判为“win32 32 位 + x64”多架构、导致 cindy 等仓库无法获取 Windows 安装包的问题；单独的 `win32` 仍按 32 位处理。
 - **安装目录例外登记**：EXE/MSI 优先使用 `C:\githubapps\<软件名>` 等配置目录；支持时预填安装向导。安装器最终采用其他目录时，核对 Windows 登记中的实际位置并验证主程序，再加入已安装页与启动器，有有效卸载登记时提供卸载入口。
 - **精简启动器编辑**：右键“属性”只保留程序路径和启动参数。手动条目可更换路径，商店安装条目的路径只读；原有名称、分类和启动次数保留。
@@ -23,7 +26,7 @@ Windows GitHub 软件目录与管理客户端，使用 **C# / .NET 8 + WinUI 3**
 - **导航与分页**：设置固定在侧栏底部，与分类分隔；Star 排行榜和分类列表每页 10 条，显示当前页、总页数及上一页/下一页。
 - **添加仓库与设置布局**：“获取预览”改为整行强调按钮，先预览再选下载包与分类；设置内容区水平居中并保留窄窗口适配。
 - **标题栏与已安装列表**：标题栏跟随深浅主题；已安装页每行显示当前版本、最新版本及卸载、更新、回退入口。绿色/便携更新成功后不保留整份旧目录，回退改为从软件源重新取得较旧版本安装。
-- **软件目录**：随包及当前仓库目录为 124 个条目。远端收录的同仓库手动源可合并为一条；winget 保持独立搜索、详情与安装流程，不自动写入托管安装回执。
+- **软件目录**：随包内置 124 个精选条目（以 SQLite 种子库及内嵌资源交付），支持手动添加公开 GitHub 仓库与本地刷新；winget 保持独立搜索、详情与安装流程，不自动写入托管安装回执。
 
 完整版本记录见 [近期更新](docs/CHANGELOG.md)，验证范围见 [开发与验证](DEVELOPMENT.md)。
 
@@ -54,8 +57,8 @@ Windows GitHub 软件目录与管理客户端，使用 **C# / .NET 8 + WinUI 3**
 - 浏览真实 GitHub 仓库元数据与 Release，按分类、名称或 Star 浏览、搜索；随包提供 124 款 Windows 软件，离线即可浏览。
 - **单页软件卡片**：在列表中直接查看软件名、仓库地址、介绍、功能、实际截图、Star 数、最近代码更新时间和最新版本；点击卡片打开中文 README 弹窗，可切换原文、取消和重新生成译文。截图缺失时明确显示占位，下载、安装及 AI 工具收纳在“更多”中。
 - 每款软件显示**推荐来源**与**核验范围**；来源只说明“被推荐过”，不代表安全认证。入库与被拒原因见 [软件库与来源核验](docs/CURATION.md)。
-- 在“软件源”中预览并添加公开 GitHub 仓库，保存本地缓存；支持刷新、重复检测和从目录移除。
-- **同步软件目录库**：客户端默认使用本仓库的 [目录文件](catalog/catalog.json) 直链，首次启动即同步，软件库更新只需提交该文件，不必重新发布客户端。也可在设置中改用其他 HTTPS JSON 直链，点击“立即同步”，或启用启动后台同步；清空地址并保存后不再联网同步。下载并校验后原子更新本地目录；保留手动仓库、删除选择及已安装记录。使用方式见 [目录库说明](catalog/README.md)。
+- 在“软件源”中预览并添加公开 GitHub 仓库，保存到本地 SQLite 数据库；支持刷新、重复检测和从目录移除。
+- **SQLite 本地存储与内置种子库**：设置、软件目录、API 缓存、版本探测、下载队列、AI 缓存及启动器记录统一落盘到 `%LOCALAPPDATA%\GitHubStore\githubstore.db`；全新安装自动采用随安装包附带的 `seed\githubstore.db`，旧版 JSON 数据在首次启动时一次性迁移并备份。不再联网同步远端 `catalog.json`。
 - 在设置的 **AI 接口**中保存 OpenAI 兼容接口地址、模型和 API 密钥；在软件详情点击 **生成 README 摘要**，支持取消和重新生成。密钥用 Windows 当前用户 DPAPI 保护；浏览目录不会自动调用模型。
 - README 原文、AI 摘要和发行说明分别显示，均有 Markdown 渲染与预算；摘要按 README 内容、接口、模型、语言缓存，可离线恢复。
 - **AI 软件助手**：显式触发用途搜索、所选安装包解释、发行说明解读、结构化安装失败分析，以及已安装软件问答、对比和卸载影响说明；共用设置中的 AI 接口，支持取消与旧结果隔离。搜索结果只接受真实目录条目。卸载/升级说明不执行对应操作。[AI 使用说明](docs/AI.md)。
@@ -78,7 +81,7 @@ Windows GitHub 软件目录与管理客户端，使用 **C# / .NET 8 + WinUI 3**
 
 | 文档 | 用途 |
 |---|---|
-| [近期更新](docs/CHANGELOG.md) | 0.1.9–0.1.23 的功能历史、当前安装包与验证状态 |
+| [近期更新](docs/CHANGELOG.md) | 各版本功能历史、当前安装包与验证状态 |
 | [启动器使用说明](docs/LAUNCHER.md) | 手动添加、方形卡片、计数排序、路径/参数编辑、快捷方式解析与旧配置兼容 |
 | [安装与更新说明](docs/INSTALLATION.md) | 商店与 winget 安装、下载缓存、已安装列表、更新/回退及卸载边界 |
 | [架构与功能现状](docs/ARCHITECTURE.md) | 项目分层、实际调用链、功能完成度、持久化边界 |
@@ -87,7 +90,7 @@ Windows GitHub 软件目录与管理客户端，使用 **C# / .NET 8 + WinUI 3**
 | [开发与验证](DEVELOPMENT.md) | 环境、构建、测试、启动命令和本轮验证记录 |
 | [Windows 安装包](packaging/README.md) | EXE 打包、默认安装目录、运行库与卸载行为 |
 | [GitHub 上传与发布](docs/PUBLISHING.md) | 首次提交、远端绑定、自动验证和 Releases 附件 |
-| [软件库清单](docs/LIBRARY.md) | 当前全部入库软件的分类、名称与作用；更新方式见 [目录库说明](catalog/README.md) |
+| [软件库清单](docs/LIBRARY.md) | 当前全部入库软件的分类、名称与作用 |
 | [软件库与来源核验](docs/CURATION.md) | 入库软件、来源、拒绝原因与平台限制 |
 | [历史设计归档](docs/archive/README.md) | 原 00–10 设计稿，仅供背景与方案参考 |
 
@@ -116,11 +119,14 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 ```text
 src/
   GitHubStore.App/             WinUI 视图、ViewModel、组合根，以及当前多数基础设施实现
-  GitHubStore.Core/            领域模型、服务接口、GitHub 目录服务、纯逻辑
+  GitHubStore.Core/            领域模型、服务接口、GitHub 目录服务、纯逻辑与内置精选库
+  GitHubStore.Persistence/     SQLite（Microsoft.Data.Sqlite）数据库建表与各存储实现
   GitHubStore.Platform.Win32/  DPI、窗口操作、运行环境信息、DPAPI 凭据保护
- tests/GitHubStore.Core.Tests/ xUnit、分层检查、源码链接的 ViewModel 与纯逻辑测试
-scripts/                      构建验证、窗口截图、UI 自动化辅助
-docs/                         当前架构与计划；archive/ 保存历史设计
+tools/
+  GitHubStore.SeedDb/          构建期种子数据库生成工具（CuratedCatalog.seed.json → githubstore.db）
+tests/GitHubStore.Core.Tests/  xUnit、分层检查、数据库与 ViewModel/纯逻辑测试
+scripts/                       构建验证、打包、窗口截图与 UI 自动化辅助
+docs/                          当前架构与计划；archive/ 保存历史设计
 ```
 
 默认数据目录为 `%LOCALAPPDATA%\GitHubStore`，可用 `GITHUBSTORE_DATA_DIR` 覆盖。数据文件、缓存与卸载启动日志的具体含义见 [架构与功能现状](docs/ARCHITECTURE.md#数据与日志)。

@@ -156,43 +156,6 @@ public sealed class PackagePolicyTests
     }
 
     [Fact]
-    public async Task LocalPolicyOverrideSurvivesLibrarySyncRestartAndClear()
-    {
-        using var directory = new TempDirectory();
-        var library = await Library();
-        var entry = library["entries"]![0]!;
-        var repository = entry["repository"]!.ToJsonString();
-        var appName = entry["repository"]!["name"]!.GetValue<string>();
-        var owner = entry["repository"]!["owner"]!["login"]!.GetValue<string>();
-        entry["packagePolicy"] = JsonSerializer.SerializeToNode(new PackagePolicy { InstallFormat = PackageInstallFormat.Installer },
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-        using var client = new HttpClient(new Handler(request => Json(request.RequestUri!.Host == "api.github.com"
-            ? request.RequestUri.AbsolutePath.Contains("/releases/")
-                ? ApiFixture.ReleaseJson($"https://github.com/{owner}/{appName}", "v1", ("Product.zip", 20)) : repository
-            : library.ToJsonString())));
-        var service = new GitHubCatalogService(client, directory.DirectoryPath, includeCuratedSeed: true);
-        await service.SyncLibraryAsync("https://example.com/library.json");
-        var app = Assert.Single((await service.BrowseAsync(new CatalogQuery { IncludeArchived = true })).Items);
-        var policy = new PackagePolicy { InstallFormat = PackageInstallFormat.PortableArchive, ExecutableRelativePath = "bin/Product.exe" };
-        await service.UpdatePackagePolicyAsync(app.Id, policy);
-        // 编辑本程序选包设置会让条目成为本地记录；远端目录再次收录该仓库时，记录仍保留为同一款软件。
-        var mergedFromLibrary = await service.SyncLibraryAsync("https://example.com/library.json");
-        Assert.Equal(1, mergedFromLibrary.MergedManualCount);
-        var afterSync = await service.GetAppAsync(app.Id);
-        Assert.Equal(app.Id, afterSync.App.Id);
-        Assert.Equal(new CategoryId("dev-tools"), afterSync.App.PrimaryCategory);
-        Assert.NotNull(afterSync.Curation);
-        var restarted = new GitHubCatalogService(client, directory.DirectoryPath, includeCuratedSeed: true);
-        Assert.Single((await restarted.BrowseAsync(new CatalogQuery { IncludeArchived = true })).Items);
-        // 清空本地选包设置后，条目重新跟随远端目录的策略（此目录条目自带 Installer 策略）。
-        await restarted.UpdatePackagePolicyAsync(app.Id, null);
-        await restarted.SyncLibraryAsync("https://example.com/library.json");
-        Assert.Equal(PackageInstallFormat.Installer, (await restarted.GetAppAsync(app.Id)).PackagePolicy!.InstallFormat);
-        var cleared = new GitHubCatalogService(client, directory.DirectoryPath, includeCuratedSeed: true);
-        Assert.Equal(PackageInstallFormat.Installer, (await cleared.GetAppAsync(app.Id)).PackagePolicy!.InstallFormat);
-    }
-
-    [Fact]
     public async Task PrereleaseChannelSkipsDraftAndStableAndChoosesNewestPublished()
     {
         using var directory = new TempDirectory();

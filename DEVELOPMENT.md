@@ -31,7 +31,7 @@ dotnet run --project tests\GitHubStore.Core.Tests\GitHubStore.Core.Tests.csproj 
 
 普通开发机也可使用 `dotnet test`。部分受限环境无法启动 VSTest testhost，因此保留同进程入口；它运行同一测试程序集，不启动 WinUI。
 
-GitHub 的 [Windows 验证工作流](.github/workflows/verify.yml) 在 push、pull request 和手动触发时执行 Debug / Release x64 构建及测试，并保存本次日志。工作流还会通过测试检查独立 [软件库文件](catalog/catalog.json) 的格式。
+GitHub 的 [Windows 验证工作流](.github/workflows/verify.yml) 在 push、pull request 和手动触发时执行 Debug / Release x64 构建及测试，并保存本次日志。工作流还会通过测试检查内置 [精选软件库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 的格式。
 
 ## 启动桌面程序
 
@@ -47,11 +47,10 @@ pwsh -File scripts\run-desktop.ps1 -Configuration Debug
 
 ## 软件目录库
 
-- [catalog/catalog.json](catalog/catalog.json) 是可独立发布的远端软件库文件；托管与格式见 [目录库说明](catalog/README.md)。
-- [内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 是客户端的离线兜底快照。
+- [内置精选库](src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json) 是当前唯一的随包软件库源文件（124 条），编译期嵌入 `GitHubStore.Core`，作为离线兜底与种子输入。
+- 安装包构建时由 `tools/GitHubStore.SeedDb` 从 `CuratedCatalog.seed.json` 生成内置种子数据库 `seed\githubstore.db`；新装用户首次启动直接采用该库，无需联网拉取远端 `catalog.json`。
 - [策展数据](data/curation/selection.json) 与种子分片用于重建内置库，生成入口为 [build-curated-seed.ps1](scripts/build-curated-seed.ps1)。
-- 修改远端目录不要求同时修改内置库，但更新客户端离线兜底内容时应显式维护并验证两者。
-- 目录同步只修改目录缓存；已安装登记和用户设置不在同步文件中。
+- 客户端已移除远端 `catalog.json` 在线同步逻辑；运行期目录缓存与手动添加仓库统一保存在 `githubstore.db` 的 `catalog_*` 表中。
 
 ## 安装包
 
@@ -128,6 +127,15 @@ EXE/MSI 优先使用设置中的安装目录（默认 `C:\githubapps\<应用名>
 ## 2026-12-02：GitHub 访问令牌、元数据条件缓存与限流提示（v0.1.31）
 
 本次交付在最新工作区上完成：Release x64 应用与测试项目构建 0 警告、0 错误；完整回归 **1,961 项通过、0 失败、0 跳过**，报告 [inprocess-Release-x64.json](artifacts/test-results/inprocess-Release-x64.json)。变更：设置新增可选 GitHub 访问令牌（DPAPI 保存，认证 5000/h，匿名 60/h）；GitHub `releases`/`tags` 元数据本地条件缓存（ETag/304，10 分钟新鲜期，写入 `github-api-cache.json`）；限流提示区分“额度用尽（含重置时刻）”与“请求过快（含 Retry-After 秒数）”；批量刷新按仓库串行限速并对次级限流退避重试；预览/添加绕过低额度缓存强制刷新；目录与添加对话框统一异常文案映射。Windows x64 自包含发布与 Inno Setup 安装包生成通过，产物见 [安装包状态](packaging/README.md#当前产物状态2026-12-02)。
+
+## 2026-12-15：SQLite 统一存储、精简设置菜单与移除远端 `catalog.json` 同步
+
+当前 `main` 分支已完成以下改动并通过本地验证：
+
+- **SQLite 统一存储**：新增 `GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`，将应用设置、启动器回执/手动入口/自定义配置、软件目录、API 缓存、免配额版本探测、下载队列与 AI 缓存统一迁移至 `%LOCALAPPDATA%\GitHubStore\githubstore.db`（WAL），首次启动自动迁移旧 JSON 并改名备份；打包脚本改为从 `CuratedCatalog.seed.json` 生成安装包内置种子库 `seed\githubstore.db`。
+- **精简设置菜单**：移除开发者专用的软件库检查/导出/规则编辑器、未实现的 P2P 占位、冗余的“保存外观 / 刷新占用 / 检查内置组件”按钮和过时的“当前行为”卡片；未启用代理时折叠代理详情表单；合并自更新重复进度条并重排设置卡片顺序。
+- **彻底移除远端 `catalog.json` 同步**：删除 `catalog/catalog.json`、`ICatalogLibrarySyncService`、`GitHubCatalogService.LibrarySync.cs`、`SettingsViewModel.CatalogLibrary.cs` 与对应设置卡片及测试；`PreferencesService` 读取旧设置时自动剔除遗留同步字段以保证向后兼容。
+- **本次验证**：执行 `pwsh -File scripts\verify.ps1 -InProcess`，全部 6 个项目（`Core`、`Persistence`、`Platform.Win32`、`App`、`SeedDb`、`Core.Tests`）Debug x64 构建 **0 警告、0 错误**；同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。尚未重新打包新版本 EXE 安装包。
 
 ## 2026-12-09：允许安装器升级覆盖已有安装（v0.1.34）
 

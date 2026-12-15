@@ -56,14 +56,6 @@ public sealed partial class SettingsView : UserControl, IDisposable
         if (_disposed) return;
         _disposed = true;
         DetachViewModel();
-        Aria2Probe = null;
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI event handler catches asynchronous errors.")]
-    private async void OnRefreshCacheUsageClick(object sender, RoutedEventArgs args)
-    {
-        try { if (ViewModel is { } vm) await vm.RefreshCacheUsageAsync(); }
-        catch (Exception) { ViewModel?.ReportFailure(); }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "Manual cache deletion requires confirmation; all errors are caught.")]
@@ -132,29 +124,6 @@ public sealed partial class SettingsView : UserControl, IDisposable
     }
 
     private SettingsViewModel? ViewModel => DataContext as SettingsViewModel;
-
-    /// <summary>
-    /// 导出软件库到用户选择的位置。保存位置由系统选择器指定；
-    /// 导出内容已在服务层自校验过，无法被自己读回的库不会交给用户。
-    /// </summary>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI event handler catches failures.")]
-    private async void OnExportLibraryClick(object sender, RoutedEventArgs args)
-    {
-        if (ViewModel is not { } viewModel) return;
-        try
-        {
-            var picker = new Windows.Storage.Pickers.FileSavePicker();
-            picker.FileTypeChoices.Add("GitHubStore local catalog backup", new List<string> { ".json" });
-            picker.SuggestedFileName = "githubstore-local-backup";
-            if (App.MainWindow is { } window)
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(window));
-            var file = await picker.PickSaveFileAsync();
-            if (file is null) return;
-            if (await viewModel.ExportLibraryAsync(file.Path))
-                viewModel.LibraryToolError = string.Empty;
-        }
-        catch (Exception) { viewModel.LibraryToolError = viewModel.Text["LibraryToolsExportFailed"]; }
-    }
 
     /// <summary>
     /// 下拉项由代码填充：ComboBoxItem 的 Content 绑定在加载期不可靠，
@@ -252,21 +221,6 @@ public sealed partial class SettingsView : UserControl, IDisposable
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML 事件必须返回 void；处理器内捕获所有异常。")]
-    private async void OnApplyAppearanceClick(object sender, RoutedEventArgs args)
-    {
-        try
-        {
-            if (ViewModel is not { } viewModel || !viewModel.CanApply) return;
-            await ApplyAppearanceSelectionAsync(viewModel);
-        }
-        catch (Exception ex)
-        {
-            if (ViewModel is { } viewModel) viewModel.ReportFailure();
-            System.Diagnostics.Trace.WriteLine(ex);
-        }
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML 事件必须返回 void；处理器内捕获所有异常。")]
     private async void OnApplyPowerShellClick(object sender, RoutedEventArgs args)
     {
         try
@@ -331,20 +285,6 @@ public sealed partial class SettingsView : UserControl, IDisposable
         }
     }
 
-    /// <summary>仅保存外观下拉选择；目录和网络由各自按钮提交。</summary>
-    private async Task ApplyAppearanceSelectionAsync(SettingsViewModel viewModel)
-    {
-        var themeIndex = ThemeSelector.SelectedIndex;
-        var languageIndex = LanguageSelector.SelectedIndex;
-        var theme = themeIndex >= 0 && themeIndex < ThemeOrder.Length ? ThemeOrder[themeIndex] : viewModel.SelectedTheme;
-        var language = languageIndex >= 0 && languageIndex < LanguageOrder.Length
-            ? LanguageOrder[languageIndex] : viewModel.SelectedLanguage;
-        viewModel.SelectedTheme = theme;
-        viewModel.SelectedLanguage = language;
-        try { await viewModel.ApplyAppearanceAsync(theme, language); }
-        finally { SyncSelectorsFromViewModel(viewModel); }
-    }
-
     private void OnEngineSelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (_suppressSelection || ViewModel is not { } viewModel || !viewModel.CanApply
@@ -364,24 +304,6 @@ public sealed partial class SettingsView : UserControl, IDisposable
             _ => ProxyKind.None,
         };
     }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML 事件必须返回 void；处理器内捕获所有异常。")]
-    private async void OnProbeEngineClick(object sender, RoutedEventArgs args)
-    {
-        try
-        {
-            if (ViewModel is not { } viewModel || !viewModel.CanApply) return;
-            await viewModel.ProbeDownloadEngineAsync(Aria2Probe);
-        }
-        catch (Exception ex)
-        {
-            if (ViewModel is { } viewModel) viewModel.ReportFailure();
-            System.Diagnostics.Trace.WriteLine(ex);
-        }
-    }
-
-    /// <summary>由组合根注入的内置 aria2 检查委托；未注入表示组件初始化中或不可用。</summary>
-    public Func<CancellationToken, Task<bool>>? Aria2Probe { get; set; }
 
     /// <summary>
     /// PasswordBox.Password 不是依赖属性，不能双向绑定；
@@ -467,16 +389,6 @@ public sealed partial class SettingsView : UserControl, IDisposable
             _suppressSelection = false;
         }
     }
-}
-
-/// <summary>非空字符串显示，空字符串折叠；用于错误文案。</summary>
-public sealed class SettingsMessageVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language) =>
-        string.IsNullOrWhiteSpace(value as string) ? Visibility.Collapsed : Visibility.Visible;
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) =>
-        throw new NotSupportedException();
 }
 
 /// <summary>非空字符串打开 InfoBar；空字符串关闭。</summary>

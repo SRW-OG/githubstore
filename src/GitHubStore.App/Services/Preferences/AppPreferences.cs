@@ -12,25 +12,6 @@ public sealed record AppPreferences
     public string Language { get; init; } = "system";
 
     /// <summary>
-    /// 随程序发布的软件目录库地址：首次启动即从该文件同步，软件库更新只需提交仓库里的 catalog.json。
-    /// 用户在设置中清空地址并保存后，就不再进行远端同步（null 表示只用本地目录）。
-    /// </summary>
-    public const string DefaultCatalogLibraryUrl =
-        "https://raw.githubusercontent.com/SRW-OG/githubstore/main/catalog/catalog.json";
-
-    /// <summary>HTTPS direct URL for the shared software catalog JSON; null keeps only the local catalog.</summary>
-    public string? CatalogLibraryUrl { get; init; } = DefaultCatalogLibraryUrl;
-
-    /// <summary>
-    /// 用户在设置中清空库地址并保存后为 true：表示不使用远端软件目录库。
-    /// 旧版本没有这个字段，其保存的空地址只是当时的默认值，因此升级后仍使用随程序发布的默认地址，
-    /// 不会被误读成“用户主动停用同步”。
-    /// </summary>
-    public bool CatalogLibraryOptedOut { get; init; }
-
-    public bool SyncCatalogLibraryOnStartup { get; init; } = true;
-
-    /// <summary>
     /// 跨来源去重：开启时，手动添加的 EXE 如果与某个商店安装条目指向同一个可执行文件，
     /// 启动器只显示商店条目、隐藏重复的手动卡片；关闭时两者并存。默认开启。
     /// </summary>

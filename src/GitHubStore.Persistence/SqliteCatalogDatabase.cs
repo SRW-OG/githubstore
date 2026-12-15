@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 namespace GitHubStore.Persistence;
 
 /// <summary>
-/// 软件目录缓存的 SQLite 实现。目录按“一条应用一行”保存，另存集合成员、library ETag、
+/// 软件目录缓存的 SQLite 实现。目录按“一条应用一行”保存，另存集合成员、
 /// API 元数据缓存与版本探测结果。写入用单事务整体替换，读取按 sort_order 还原。
 /// </summary>
 public sealed class SqliteCatalogDatabase : ICatalogDatabase
@@ -29,12 +29,10 @@ public sealed class SqliteCatalogDatabase : ICatalogDatabase
         List<string> suppressed;
         List<string>? library = null;
         List<string> manual;
-        string? libraryEtag;
-        DateTimeOffset? libraryLastModified;
         await using (var state = connection.CreateCommand())
         {
             state.CommandText = """
-                SELECT suppressed_json, library_json, manual_json, library_etag, library_last_modified
+                SELECT suppressed_json, library_json, manual_json
                 FROM catalog_state WHERE id = 1;
                 """;
             await using var reader = await state.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -42,9 +40,6 @@ public sealed class SqliteCatalogDatabase : ICatalogDatabase
             suppressed = DeserializeKeys(ReadNullable(reader, 0)) ?? [];
             library = DeserializeKeys(ReadNullable(reader, 1));
             manual = DeserializeKeys(ReadNullable(reader, 2)) ?? [];
-            libraryEtag = ReadNullable(reader, 3);
-            libraryLastModified = ReadNullable(reader, 4) is { } last
-                ? DateTimeOffset.Parse(last, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) : null;
         }
 
         var entries = new List<AppDetail>();
@@ -66,8 +61,6 @@ public sealed class SqliteCatalogDatabase : ICatalogDatabase
             SuppressedRepositoryKeys = suppressed,
             LibraryRepositoryKeys = library,
             ManualRepositoryKeys = manual,
-            LibraryETag = libraryEtag,
-            LibraryLastModified = libraryLastModified,
         };
     }
 
@@ -112,15 +105,12 @@ public sealed class SqliteCatalogDatabase : ICatalogDatabase
                 state.CommandText = """
                     INSERT INTO catalog_state
                         (id, suppressed_json, library_json, manual_json, library_etag, library_last_modified)
-                    VALUES (1, $suppressed, $library, $manual, $etag, $lastModified);
+                    VALUES (1, $suppressed, $library, $manual, NULL, NULL);
                     """;
                 SqliteStoreSupport.AddParameter(state, "$suppressed", JsonSerializer.Serialize(snapshot.SuppressedRepositoryKeys, Json));
                 SqliteStoreSupport.AddParameter(state, "$library",
                     snapshot.LibraryRepositoryKeys is null ? null : JsonSerializer.Serialize(snapshot.LibraryRepositoryKeys, Json));
                 SqliteStoreSupport.AddParameter(state, "$manual", JsonSerializer.Serialize(snapshot.ManualRepositoryKeys, Json));
-                SqliteStoreSupport.AddParameter(state, "$etag", snapshot.LibraryETag);
-                SqliteStoreSupport.AddParameter(state, "$lastModified",
-                    snapshot.LibraryLastModified is { } last ? SqliteStoreSupport.FormatTimestamp(last) : null);
                 state.ExecuteNonQuery();
             }
 

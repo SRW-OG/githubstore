@@ -402,6 +402,10 @@ public sealed class PreferencesService
                 throw new CryptographicException("GitHub credentials could not be decrypted.");
             }
         }
+        // 兼容旧版设置：远端 catalog.json 同步已移除，读取旧配置时忽略这些遗留字段。
+        document.Remove("catalogLibraryUrl");
+        document.Remove("catalogLibraryOptedOut");
+        document.Remove("syncCatalogLibraryOnStartup");
         var loaded = document.Deserialize<AppPreferences>(JsonOptions)
             ?? throw new JsonException("Settings must be a JSON object.");
         return Validate(loaded with { ProxyPassword = password, AiApiKey = apiKey, GitHubToken = gitHubToken });
@@ -443,14 +447,9 @@ public sealed class PreferencesService
             proxyPort = 0;
         }
 
-        // 只有用户显式停用（或在设置里清空地址）才不使用远端软件库；其余情况——包括旧版本留下的空值——
-        // 一律回落到随程序发布的默认地址，这样升级用户和新用户都能跟随仓库的目录文件更新。
-        var catalogLibraryUrl = NormalizeCatalogLibraryUrl(preferences.CatalogLibraryUrl);
-
         return preferences with
         {
             Language = language,
-            CatalogLibraryUrl = catalogLibraryUrl ?? (preferences.CatalogLibraryOptedOut ? null : AppPreferences.DefaultCatalogLibraryUrl),
             AiEndpoint = NormalizeAiEndpoint(preferences.AiEndpoint),
             AiModel = NormalizeAiModel(preferences.AiModel),
             AiApiKey = string.IsNullOrEmpty(preferences.AiApiKey) ? null : preferences.AiApiKey,
@@ -466,19 +465,6 @@ public sealed class PreferencesService
             ProxyPassword = proxyKind == ProxyKind.None || string.IsNullOrEmpty(preferences.ProxyPassword)
                 ? null : preferences.ProxyPassword,
         };
-    }
-
-    public static string? NormalizeCatalogLibraryUrl(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        var candidate = value.Trim();
-        if (candidate.Length > 2048 || candidate.Any(char.IsControl) || candidate.Contains('\\')
-            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri) || !uri.IsWellFormedOriginalString()
-            || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host)
-            || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment)
-            || uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && uri.AbsolutePath.Contains("/blob/", StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("The catalog requires an HTTPS JSON direct URL without credentials or fragment.", nameof(AppPreferences.CatalogLibraryUrl));
-        return uri.AbsoluteUri;
     }
 
     public static string NormalizeAiEndpoint(string? endpoint)

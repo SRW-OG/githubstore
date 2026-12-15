@@ -208,7 +208,7 @@ public sealed class AppDatabase
             );
             CREATE INDEX IF NOT EXISTS ix_catalog_apps_app ON catalog_apps(app_id_source, app_id_package);
 
-            -- 目录集合状态：suppressed / library / manual 成员键，以及远端库条件请求校验值。
+            -- 目录集合状态：suppressed / library / manual 成员键（library_etag / library_last_modified 仅保留可空列以兼容既有库文件）。
             CREATE TABLE IF NOT EXISTS catalog_state (
                 id                    INTEGER PRIMARY KEY CHECK (id = 1),
                 suppressed_json       TEXT NOT NULL,

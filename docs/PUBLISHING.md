@@ -1,8 +1,8 @@
 # 上传到 GitHub 与发布
 
-[项目说明](../README.md) · [开发与验证](../DEVELOPMENT.md) · [安装包构建](../packaging/README.md) · [目录库维护](../catalog/README.md)
+[项目说明](../README.md) · [开发与验证](../DEVELOPMENT.md) · [安装包构建](../packaging/README.md)
 
-源码、测试、独立软件库、构建脚本和内嵌依赖应提交；`artifacts`、`dist`、`bin`、`obj`、测试临时数据、真实配置及凭据不提交。规则见 [.gitignore](../.gitignore)。
+源码、测试、内置软件库、构建脚本和内嵌依赖应提交；`artifacts`、`dist`、`bin`、`obj`、测试临时数据、真实配置及凭据不提交。规则见 [.gitignore](../.gitignore)。
 
 ## 首次推送
 
@@ -29,17 +29,9 @@ git push -u origin main
 
 推送前用 `git remote -v` 核对目标仓库，用 `git branch --show-current` 确认分支；示例使用 `main`，按实际分支调整。
 
-## 软件目录库单独维护
+## 软件目录维护
 
-[软件库文件](../catalog/catalog.json) 可与客户端源码共用一个仓库，也可以放到独立仓库。
-上传后复制它的 Raw 地址，在客户端“设置与关于 → 软件目录库”中保存。示例：
-
-```text
-https://raw.githubusercontent.com/OWNER/REPOSITORY/main/catalog/catalog.json
-```
-
-目录文件的更新可以单独提交，客户端同步后使用新目录，不需要重新打包 EXE。
-文件格式与合并规则见 [软件目录库说明](../catalog/README.md)。
+内置软件库源文件位于 [CuratedCatalog.seed.json](../src/GitHubStore.Core/Catalog/CuratedCatalog.seed.json)。客户端已移除远端 `catalog.json` 在线同步；更新该文件后，打包脚本 [build-installer.ps1](../scripts/build-installer.ps1) 会自动调用 `tools/GitHubStore.SeedDb` 生成随安装包附带的 `seed\githubstore.db`，同时编译期也会将其作为离线兜底资源嵌入 `GitHubStore.Core`。
 
 ## 自动验证
 
@@ -47,7 +39,7 @@ https://raw.githubusercontent.com/OWNER/REPOSITORY/main/catalog/catalog.json
 
 1. 安装仓库要求的 .NET SDK。
 2. 在 Windows x64 上分别构建 Debug / Release。
-3. 运行全部同进程 xUnit 测试，包括独立软件库格式验证。
+3. 运行全部同进程 xUnit 测试，包括内置软件库格式验证。
 4. 将本次日志作为 Actions artifact 保留 7 天。
 
 首次推送后在 GitHub 的 Actions 页查看实际运行结果。本地通过不能替代尚未运行的远端工作流。

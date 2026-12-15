@@ -10,6 +10,7 @@ namespace GitHubStore.App.ViewModels;
 /// <summary>软件库维护：检查配置问题并把当前库导出成可再次同步的文件。</summary>
 public sealed partial class SettingsViewModel
 {
+    private readonly CancellationTokenSource _libraryToolsLifetime = new();
     private CancellationTokenSource? _libraryToolsCancellation;
     private bool _libraryInspectionCompleted;
     private LibraryPolicyEditorViewModel? _libraryEditor;
@@ -20,7 +21,7 @@ public sealed partial class SettingsViewModel
     public async Task LoadLibraryEditorAsync(CancellationToken ct = default)
     {
         if (!CanRunLibraryTools) return;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _catalogLibraryLifetime.Token);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _libraryToolsLifetime.Token);
         _libraryToolsCancellation = cancellation;
         IsLibraryToolBusy = true;
         LibraryToolError = string.Empty;
@@ -64,7 +65,7 @@ public sealed partial class SettingsViewModel
         _libraryInspectionCompleted = false;
         LibraryDiagnostics.Clear();
         OnPropertyChanged(nameof(HasLibraryDiagnostics));
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _catalogLibraryLifetime.Token);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _libraryToolsLifetime.Token);
         _libraryToolsCancellation = cancellation;
         IsLibraryToolBusy = true;
         LibraryToolError = string.Empty;
@@ -96,7 +97,7 @@ public sealed partial class SettingsViewModel
     public async Task<bool> ExportLibraryAsync(string destinationPath, CancellationToken ct = default)
     {
         if (!CanRunLibraryTools || string.IsNullOrWhiteSpace(destinationPath)) return false;
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _catalogLibraryLifetime.Token);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _libraryToolsLifetime.Token);
         _libraryToolsCancellation = cancellation;
         IsLibraryToolBusy = true;
         LibraryToolError = string.Empty;

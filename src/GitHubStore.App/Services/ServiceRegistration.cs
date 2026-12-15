@@ -58,7 +58,6 @@ public static class ServiceRegistration
         services.AddSingleton<IAppVersionProbe>(sp => new GitHubVersionProbe(
             sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<ICatalogDatabase>()));
         services.AddSingleton<ICatalogService>(sp => sp.GetRequiredService<GitHubCatalogService>());
-        services.AddSingleton<ICatalogLibrarySyncService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<ISearchService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<IRepositoryCatalogService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<WindowsRuntimeInfo>();

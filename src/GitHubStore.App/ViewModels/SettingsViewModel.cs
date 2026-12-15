@@ -31,12 +31,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public SettingsViewModel(PreferencesService preferences, LocalizationService text,
         IManagedAppLauncher? managedApps = null, InstallationViewModel? installation = null,
-        ICatalogLibrarySyncService? librarySync = null, PackageCacheService? packageCache = null,
+        PackageCacheService? packageCache = null,
         SelfUpdateService? selfUpdate = null, ICatalogService? catalog = null)
     {
         _selfUpdate = selfUpdate;
         _catalog = catalog;
-        _librarySync = librarySync;
         _managedApps = managedApps;
         _installation = installation;
         _packageCache = packageCache ?? new PackageCacheService(
@@ -197,7 +196,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private bool _isBusy;
 
     public bool IsInitialized { get; private set; }
-    public bool CanApply => IsInitialized && !IsBusy && !IsProbing && !IsCacheBusy && !IsSynchronizingCatalogLibrary;
+    public bool CanApply => IsInitialized && !IsBusy && !IsProbing && !IsCacheBusy;
     public bool CanEditProxy => CanApply && IsProxyEnabled;
     public bool HasFeedback => _errorKey is not null || _statusKey is not null;
     public string ErrorMessage => _errorKey is null ? string.Empty : Text.Format(_errorKey);
@@ -370,7 +369,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             if (!_disposed) SetError(ex.ParamName switch
             {
-                nameof(AppPreferences.CatalogLibraryUrl) => "SettingsCatalogLibraryUrlInvalid",
                 nameof(AppPreferences.AiEndpoint) => "SettingsAiEndpointInvalid",
                 nameof(AppPreferences.AiModel) => "SettingsAiModelInvalid",
                 nameof(AppPreferences.GitHubToken) => "SettingsGitHubTokenInvalid",
@@ -415,7 +413,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RestoreNetwork();
         RestoreAi();
         RestoreGitHubToken();
-        RestoreCatalogLibrary();
         RestorePowerShell();
         Aria2ExecutablePath = Preferences.Current.Aria2ExecutablePath ?? string.Empty;
         XgetInstance = Preferences.Current.XgetInstance ?? string.Empty;
@@ -553,11 +550,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _selfUpdateVerificationBasis = string.Empty;
     [ObservableProperty] private double _selfUpdateProgressPercent;
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelfUpdateIndeterminate))]
+    private bool _isSelfUpdateDownloading;
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCheckForUpdate), nameof(CanDownloadSelfUpdate),
-        nameof(CanInstallSelfUpdate), nameof(HasSelfUpdateCandidate))]
+        nameof(CanInstallSelfUpdate), nameof(HasSelfUpdateCandidate), nameof(IsSelfUpdateIndeterminate))]
     [NotifyCanExecuteChangedFor(nameof(CheckForUpdateCommand))]
     [NotifyCanExecuteChangedFor(nameof(DownloadSelfUpdateCommand))]
     private bool _isSelfUpdateBusy;
+    public bool IsSelfUpdateIndeterminate => IsSelfUpdateBusy && !IsSelfUpdateDownloading;
     /// <summary>存在可判定的更新候选（同版本/更旧/无法判定都不算）。</summary>
     public bool HasSelfUpdateCandidate => _selfUpdateCandidate?.IsUpdateOffered == true;
     public bool IsSelfUpdateAvailable => _selfUpdate is not null;
@@ -644,6 +645,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (_selfUpdateCandidate is not { IsUpdateOffered: true } candidate) return;
         _selfUpdateErrorKey = null;
         SelfUpdateProgressPercent = 0;
+        IsSelfUpdateDownloading = true;
         IsSelfUpdateBusy = true;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _selfUpdateLifetime.Token);
         _selfUpdateCancellation = cancellation;
@@ -682,6 +684,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (ReferenceEquals(_selfUpdateCancellation, cancellation)) _selfUpdateCancellation = null;
             if (!_disposed)
             {
+                IsSelfUpdateDownloading = false;
                 IsSelfUpdateBusy = false;
                 RefreshSelfUpdateText();
                 OnPropertyChanged(nameof(CanInstallSelfUpdate));
@@ -817,8 +820,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CacheUsageText));
         CacheStatus = string.Empty;
         CacheError = string.Empty;
-        OnPropertyChanged(nameof(CatalogLibraryStatus));
-        OnPropertyChanged(nameof(CatalogLibraryError));
+        OnPropertyChanged(nameof(GitHubTokenStatus));
         // 自更新文案含本地化句子与格式化参数，语言切换后必须整段重新求值。
         RefreshSelfUpdateText();
     }
@@ -828,8 +830,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
         _libraryEditor?.Dispose();
-        _catalogLibraryLifetime.Cancel();
-        _catalogLibraryLifetime.Dispose();
+        _libraryToolsLifetime.Cancel();
+        _libraryToolsLifetime.Dispose();
         _selfUpdateCancellation?.Cancel();
         _selfUpdateLifetime.Cancel();
         _selfUpdateLifetime.Dispose();

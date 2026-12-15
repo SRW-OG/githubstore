@@ -80,4 +80,34 @@ public sealed class SettingsDatabaseTests
         Assert.Single(Directory.GetFiles(directory.DirectoryPath, "settings.json.migrated-*.bak"));
         Assert.NotNull(await store.ReadAsync());
     }
+
+    [Fact]
+    public async Task LegacyRemoteCatalogSettingsKeysAreIgnoredOnLoadAndDroppedOnSave()
+    {
+        using var directory = new TempDirectory();
+        var store = new SqliteSettingsStore(directory.DirectoryPath);
+        await store.WriteAsync("""
+            {
+              "theme": "Dark",
+              "language": "zh-CN",
+              "catalogLibraryUrl": "https://raw.githubusercontent.com/SRW-OG/githubstore/main/catalog/catalog.json",
+              "catalogLibraryOptedOut": false,
+              "syncCatalogLibraryOnStartup": true
+            }
+            """);
+
+        var service = new PreferencesService(Path.Combine(directory.DirectoryPath, "settings.json"), new Base64Protector(), store);
+        await service.LoadAsync();
+
+        Assert.Null(service.Error);
+        Assert.Equal(ThemeMode.Dark, service.Current.Theme);
+        Assert.Equal("zh-CN", service.Current.Language);
+
+        await service.SaveAsync(service.Current with { Theme = ThemeMode.Light });
+        var saved = await store.ReadAsync();
+        Assert.NotNull(saved);
+        Assert.DoesNotContain("catalogLibraryUrl", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("catalogLibraryOptedOut", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("syncCatalogLibraryOnStartup", saved, StringComparison.Ordinal);
+    }
 }

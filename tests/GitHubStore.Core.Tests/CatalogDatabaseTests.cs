@@ -35,8 +35,6 @@ public sealed class CatalogDatabaseTests
             SuppressedRepositoryKeys = ["old/repo"],
             LibraryRepositoryKeys = [key],
             ManualRepositoryKeys = [],
-            LibraryETag = "\"abc\"",
-            LibraryLastModified = new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
         });
 
         var loaded = await database.LoadSnapshotAsync();
@@ -44,8 +42,6 @@ public sealed class CatalogDatabaseTests
         Assert.Equal(key, "fixture/" + Assert.Single(loaded!.Entries).App.Repo.ToLowerInvariant());
         Assert.Equal(new[] { "old/repo" }, loaded.SuppressedRepositoryKeys);
         Assert.Equal(new[] { key }, loaded.LibraryRepositoryKeys);
-        Assert.Equal("\"abc\"", loaded.LibraryETag);
-        Assert.Equal(new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero), loaded.LibraryLastModified);
 
         await database.ReplaceApiCacheAsync(
         [
