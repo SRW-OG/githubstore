@@ -79,8 +79,8 @@ public sealed class MainWindow : Window
         }
 
         var isDark = _shell.ActualTheme == ElementTheme.Dark;
-        var background = (_shell.Background as SolidColorBrush)?.Color
-            ?? (isDark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 243, 243, 243));
+        // 标题栏底色与左侧菜单栏一致，随实际深浅主题切换。
+        var background = isDark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 243, 243, 243);
         var foreground = isDark ? Colors.White : Colors.Black;
         var inactiveForeground = Blend(background, foreground, 0.58);
         var hoverBackground = Blend(background, foreground, 0.08);

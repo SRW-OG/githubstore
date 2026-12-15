@@ -9,40 +9,6 @@
                     OpenPaneLength="224" CompactPaneLength="52" IsSettingsVisible="False" SelectionChanged="OnNavigationChanged"
                     ItemInvoked="OnNavigationItemInvoked"
                     Loaded="OnLoaded">
-        <NavigationView.Resources>
-            <!-- 菜单栏使用系统主题色（强调色）背景，前景色改用配套的 on-accent 资源以保持对比度。 -->
-            <StaticResource x:Key="NavigationViewExpandedPaneBackground" ResourceKey="AccentFillColorDefaultBrush" />
-            <StaticResource x:Key="NavigationViewDefaultPaneBackground" ResourceKey="AccentFillColorDefaultBrush" />
-            <StaticResource x:Key="NavigationViewTopPaneBackground" ResourceKey="AccentFillColorDefaultBrush" />
-
-            <StaticResource x:Key="NavigationViewItemForeground" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundPointerOver" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundPressed" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundDisabled" ResourceKey="TextOnAccentFillColorDisabledBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundChecked" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundCheckedPointerOver" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundCheckedPressed" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundCheckedDisabled" ResourceKey="TextOnAccentFillColorDisabledBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundSelected" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundSelectedPointerOver" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundSelectedPressed" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewItemForegroundSelectedDisabled" ResourceKey="TextOnAccentFillColorDisabledBrush" />
-
-            <StaticResource x:Key="NavigationViewItemBackgroundPointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewItemBackgroundPressed" ResourceKey="AccentFillColorTertiaryBrush" />
-            <StaticResource x:Key="NavigationViewItemBackgroundSelected" ResourceKey="AccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPointerOver" ResourceKey="AccentFillColorTertiaryBrush" />
-            <StaticResource x:Key="NavigationViewItemBackgroundSelectedPressed" ResourceKey="AccentFillColorTertiaryBrush" />
-
-            <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewItemHeaderForeground" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewItemSeparatorForeground" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
-
-            <StaticResource x:Key="NavigationViewButtonBackgroundPointerOver" ResourceKey="AccentFillColorSecondaryBrush" />
-            <StaticResource x:Key="NavigationViewButtonBackgroundPressed" ResourceKey="AccentFillColorTertiaryBrush" />
-            <StaticResource x:Key="NavigationViewButtonForegroundPointerOver" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
-            <StaticResource x:Key="NavigationViewButtonForegroundPressed" ResourceKey="TextOnAccentFillColorSecondaryBrush" />
-        </NavigationView.Resources>
         <NavigationView.MenuItems>
             <NavigationViewItem Content="{Binding Text[NavHome]}" Tag="home" AutomationProperties.AutomationId="HomeNavigationItem">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE80F;" /></NavigationViewItem.Icon>
