@@ -2,7 +2,26 @@
 
 [项目说明](../README.md) · [架构与功能现状](ARCHITECTURE.md) · [安装说明](INSTALLATION.md) · [开发与验证](../DEVELOPMENT.md)
 
-本文记录截至 2026-12-15 的功能变化。最新已打包版本为 **v0.1.38**，该版本在 v0.1.37 的基础上回退了导航菜单栏的主题色覆盖，并将窗口标题栏底色与左侧菜单栏统一；v0.1.37 新增了 SQLite 统一存储与内置种子库、NSIS 安装器目录预填、精简设置菜单、移除远端 `catalog.json` 同步，以及将客户端手动添加的 19 个仓库并入软件库（143 条）；并保留 0.1.34–0.1.29 及更早版本的完整记录。0.1.21 仅生成过本地安装包，不单独补发；0.1.11–0.1.13 的本地阶段也保留为历史记录，其累计源码和程序已由 0.1.14 对外交付。
+本文记录截至 2026-12-16 的功能变化。最新已打包版本为 **v0.1.41**，该版本在 v0.1.40 的基础上增强已安装页与启动器卸载（安装器自带卸载程序、启动器“卸载”右键菜单）；v0.1.40 在 v0.1.39 的 Mica 标题栏延伸基础上修复了手动添加仓库的下载包识别（`source` 前缀普通资产被误判为源码包）；v0.1.38 在 v0.1.37 的基础上回退了导航菜单栏的主题色覆盖，并将窗口标题栏底色与左侧菜单栏统一；v0.1.37 新增了 SQLite 统一存储与内置种子库、NSIS 安装器目录预填、精简设置菜单、移除远端 `catalog.json` 同步，以及将客户端手动添加的 19 个仓库并入软件库（143 条）；并保留 0.1.34–0.1.29 及更早版本的完整记录。0.1.21 仅生成过本地安装包，不单独补发；0.1.11–0.1.13 的本地阶段也保留为历史记录，其累计源码和程序已由 0.1.14 对外交付。
+
+## 0.1.41 — 已安装页与启动器卸载增强（2026-12-16）
+
+- **安装器自带卸载程序**：没有匹配到 Windows 登记时，`BundledUninstallerService` 只在回执的 `TargetDir` 顶层查找唯一的安装器自带卸载程序（`unins*.exe`、`uninstall.exe` 等），经 `UninstallCommandValidator` 校验后不附加参数启动；候选缺失或歧义时不执行任何命令。新增 `BundledUninstallerAvailable` 与 `UninstallRegistrationStatus.BundledUninstaller`。
+- **启动器卸载右键菜单**：启动器条目右键菜单新增“卸载”，与已安装页共用卸载确认及 `IManagedAppLauncher` 卸载流程，并在结束后刷新列表、显示结果；不可用的受管条目仍可“从启动器移除”。
+- **已安装页**：无 Windows 登记匹配时显示“安装器自带卸载程序”的状态与卸载入口。
+- **本次验证**：Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误；同进程完整回归 **1,947 项测试通过、0 失败、0 跳过**。Windows x64 自包含发布与 Inno Setup 安装包已生成 [GitHubStore-Setup-0.1.41-win-x64.exe](../dist/GitHubStore-Setup-0.1.41-win-x64.exe)（51,839,169 字节，文件版本 `0.1.41.0`，SHA-256 `64898b0a959792f7dd83f30f29ceaa66987055b2bb2334daf6f1efb66738c7ba`）；尚未执行安装卸载全流程验收。
+
+## 0.1.40 — 修复手动添加仓库下载包识别（2026-12-15）
+
+- **下载包识别修复**：`GitHubResponseParser.Classify` 原先用 `name.StartsWith("source")` 判定源码包，把 `SourceWeft_0.3.0-rc.13_windows-x86_64.exe` 等以 `SourceWeft` 开头的普通安装包也归为 `AssetKind.SourceArchive` 并在 `ParseAsset` 中丢弃，导致预览无可用下载包。现在只有 `source`/`sources` 后接分隔符（`.`/`-`/`_`）开头或含 `-source.`/`-sources.` 的名称才按源码包处理；新增 3 项 `AssetNameClassificationTests`（1,940 → 1,943）。
+
+**验证：** Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误；同进程完整回归 **1,943 项测试通过、0 失败、0 跳过**。Windows x64 自包含发布与 Inno Setup 安装包已生成 [GitHubStore-Setup-0.1.40-win-x64.exe](../dist/GitHubStore-Setup-0.1.40-win-x64.exe)（51,859,046 字节，文件版本 `0.1.40.0`，SHA-256 `c528644159f81653f24442fdbc23c53f8fa30995f452690dd9ab5541177b7f21`）；尚未执行安装卸载全流程验收。
+
+## 0.1.39 — Mica 标题栏无缝延伸（2026-12-15）
+
+- **Mica 标题栏**：`MainWindow` 在支持 Mica 时把壳层背景设为透明并通过 `AppTitleBar` 把内容扩展到标题栏，`MainPage.xaml` 新增 36px 标题栏；导航栏与标题栏共享同一片 Mica / 主题背景。
+
+**验证：** 已生成 [GitHubStore-Setup-0.1.39-win-x64.exe](../dist/GitHubStore-Setup-0.1.39-win-x64.exe)（51,859,259 字节，文件版本 `0.1.39.0`，SHA-256 `db594b97c0f48c46b1b19efdbe9f15ab05e6532cb2e362d64bf7293b40ae1f54`）。
 
 ## 0.1.38 — 回退菜单栏主题色并统一标题栏底色（2026-12-15）
 

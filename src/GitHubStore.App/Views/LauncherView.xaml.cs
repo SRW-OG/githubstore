@@ -468,6 +468,36 @@ public sealed partial class LauncherView : UserControl, IDisposable
             item.Text = viewModel.Text["LauncherRemoveManual"];
     }
 
+    private void OnUninstallEntryMenuLoaded(object sender, RoutedEventArgs args)
+    {
+        if (sender is MenuFlyoutItem item && ViewModel is { } viewModel)
+            item.Text = viewModel.Text["InstalledUninstall"];
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI menu boundary; the shared launcher flow catches failures.")]
+    private async void OnUninstallEntryClick(object sender, RoutedEventArgs args)
+    {
+        if (sender is not FrameworkElement { Tag: LauncherItemViewModel item } || item.IsManual) return;
+        await RunManualInteractionAsync(async (viewModel, ct) =>
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = viewModel.Text["InstalledUninstallTitle"],
+                Content = viewModel.Text.Format("InstalledUninstallConfirm", item.DisplayName),
+                PrimaryButtonText = viewModel.Text["InstalledUninstall"],
+                CloseButtonText = viewModel.Text["Cancel"],
+                DefaultButton = ContentDialogButton.Close,
+            };
+            AutomationProperties.SetAutomationId(dialog, "LauncherUninstallEntryDialog");
+            _manualDialog = dialog;
+            var result = await dialog.ShowAsync();
+            ct.ThrowIfCancellationRequested();
+            if (result == ContentDialogResult.Primary)
+                await viewModel.UninstallEntryAsync(item, ct);
+        });
+    }
+
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI menu boundary; the shared launcher flow catches failures.")]
     private async void OnRemoveEntryClick(object sender, RoutedEventArgs args)
     {

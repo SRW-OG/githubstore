@@ -47,6 +47,12 @@ public sealed record InstalledProgram
     /// </summary>
     public bool StorePerformedMsiRemoval { get; init; }
 
+    /// <summary>
+    /// 在安装目录顶层找到的、安装程序自带的卸载程序（如 Inno Setup 的 unins000.exe、
+    /// NSIS 的 uninstall.exe）。这是安装包自己写下的卸载入口，不是从 UI 传入的命令。
+    /// </summary>
+    public bool BundledUninstallerAvailable { get; init; }
+
     /// <summary>Explicit receipt-only removal; this does not assert the application was uninstalled.</summary>
     public bool CanRemoveRegistration { get; init; }
 
@@ -67,18 +73,19 @@ public sealed record InstalledProgram
         && Origin == RegistryOrigin.StoreInstall && !string.IsNullOrWhiteSpace(SourceKeyPath);
 
     public bool CanUninstall => Status != InstalledStatus.RecoveryRequired
-        && (StoreManagedRemoval || StorePerformedMsiRemoval
+        && (StoreManagedRemoval || StorePerformedMsiRemoval || BundledUninstallerAvailable
             || !string.IsNullOrWhiteSpace(EffectiveUninstallString));
 }
 
 public enum RegistryOrigin { Hklm64, Hklm32, Hkcu, GreenInstall, StoreInstall }
 
 /// <summary>
-/// 这条安装的 Windows 卸载登记核对结果。三个值不能混为一谈：
-/// <see cref="Available"/> 表示找到了唯一可信的登记；<see cref="NotFound"/> 表示读取成功但确实
-/// 没有匹配到登记；<see cref="Unknown"/> 表示读取失败，无法判断。后两者都不能当作“已卸载”。
+/// 这条安装的卸载入口核对结果。四个值不能混为一谈：
+/// <see cref="Available"/> 表示找到了唯一可信的 Windows 卸载登记；<see cref="NotFound"/> 表示读取成功但确实
+/// 没有匹配到登记；<see cref="Unknown"/> 表示读取失败，无法判断；<see cref="BundledUninstaller"/>
+/// 表示没有 Windows 登记，但在安装目录顶层找到唯一的安装器自带卸载程序。后两者都不能当作“已卸载”。
 /// </summary>
-public enum UninstallRegistrationStatus { Available, NotFound, Unknown }
+public enum UninstallRegistrationStatus { Available, NotFound, Unknown, BundledUninstaller }
 
 /// <summary>
 /// 一次成功移除到底做了什么。三种语义对用户意味着完全不同的事，
@@ -147,15 +154,16 @@ public interface IInstalledProgramService
     Task<IReadOnlyList<InstalledProgram>> ScanAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// 执行一条卸载请求。三种互斥语义：
-    /// 1) 程序自带卸载器时启动该卸载器，不静默、不改写参数；
+    /// 执行一条卸载请求。四种互斥语义：
+    /// 1) 程序自带卸载器时启动该卸载器，不静默、不改写参数；没有 Windows 登记时，也可使用
+    ///    安装目录顶层唯一的安装器自带卸载程序（unins000.exe、uninstall.exe 等）；
     /// 2) 安装由本程序自己解包登记（Store 来源 + 已完成 + 绿色/便携）时，
     ///    由本程序删除它自己创建的那个安装目录——这是本程序拥有、可据以删除的文件；
     /// 3) 安装由本程序用 Windows Installer 执行（Store 来源 + 已完成 + Installer.Msi + 合法产品码）时，
     ///    用 msiexec /x &lt;产品码&gt; /qn /norestart 驱动 Windows Installer 卸载，并核验产品与目录确实消失。
     /// 产品码来自我们安装的那个包，不是猜测；调用方传入的快照无法授予任何权限。
-    /// 第三方安装程序（NSIS/Inno 等）的安装不属于以上任何一类：无法证明哪些文件是它创建的，
-    /// 因此不删除任何文件，返回 <see cref="UninstallErrorCodes.NoUninstallString"/>。
+    /// 其他第三方安装程序（NSIS/Inno 等）没有任何可信卸载入口时才返回
+    /// <see cref="UninstallErrorCodes.NoUninstallString"/>；不在安装目录里找到候选时绝不猜测。
     /// </summary>
     Task<UninstallLaunchResult> LaunchUninstallAsync(InstalledProgram program, CancellationToken ct = default);
 

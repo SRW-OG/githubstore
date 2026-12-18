@@ -2,7 +2,7 @@
 
 [项目说明](../README.md) · [启动器使用](LAUNCHER.md) · [安装与缓存](INSTALLATION.md) · [AI 使用](AI.md) · [待办](ROADMAP.md) · [开发与验证](../DEVELOPMENT.md)
 
-核对日期：2026-12-15；本文描述当前工作区实现。公开发布、本地安装包与最新源码的差异见 [产物状态](CHANGELOG.md#当前产物与验证边界)。
+核对日期：2026-12-16；本文描述当前工作区实现。公开发布、本地安装包与最新源码的差异见 [产物状态](CHANGELOG.md#当前产物与验证边界)。
 
 ## 1. 框架与依赖
 
@@ -164,6 +164,8 @@ winget 从当前用户注册的 Windows App Installer 定位，必要时用 Wind
 
 [RegisteredUninstallService](../src/GitHubStore.App/Services/Inventory/RegisteredUninstallService.cs) 从 HKLM/HKCU 的 32/64 位卸载注册项中，按精确安装目录和归一化名称唯一匹配。MSI 用系统 `msiexec /x <注册产品码> /norestart`，保留交互界面；旧 MSI 回执缺产品码时仍可通过注册项匹配。EXE 仅运行经过校验的注册卸载命令。机器级应用请求 UAC；取消或失败保留登记，确认注册项消失后才撤登记。
 
+[BundledUninstallerService](../src/GitHubStore.App/Services/Inventory/BundledUninstallerService.cs) 在找不到 Windows 登记时，只在回执的 TargetDir 顶层查找唯一的安装器自带卸载程序（`unins*.exe`、`uninstall.exe` 等），经 `UninstallCommandValidator` 校验后不附加参数启动；候选缺失或歧义时不执行任何命令。扫描通过 `BundledUninstallerAvailable` 与 `RegistrationStatus.BundledUninstaller` 暴露该入口。
+
 ## 数据与日志
 
 默认数据根为 `%LOCALAPPDATA%\GitHubStore`，可由 `GITHUBSTORE_DATA_DIR` 覆盖。下载缓存根默认是该数据根下的 `cache`，安装根默认是 `C:\githubapps`；三者职责不同。
@@ -188,8 +190,8 @@ winget 从当前用户注册的 Windows App Installer 定位，必要时用 Wind
 
 GitHub 包的首次安装不覆盖已有目标；受支持绿色/便携安装已接通显式升级和上一版本回退，使用暂存、目录切换、回执更新与恢复日志，具体支持边界见 [安装说明](INSTALLATION.md#升级与回退绿色便携安装) 和 [优化实施记录](OPTIMIZATION-PROGRESS.md)。该能力不等于所有已安装应用均可自动更新：外部 EXE/MSI 升级、声明 PreservePaths 的保留式升级、目录迁移等仍有限制。外部安装器可忽略预填目录或提前返回，取消等待不等于回滚；GitHub 安装成功仍须核验目标入口，登记失败保留文件并提示残留。
 
-截至 2026-12-15，当前工作区已完成 SQLite 统一存储（`GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`）、设置菜单精简、远端 `catalog.json` 同步移除与软件库 143 条（并入客户端手动添加的 19 个仓库）；Debug x64 全解决方案（6 个项目）构建 **0 警告、0 错误**，同进程完整回归 **1,940 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。最新已打包安装产物为 2026-12-15 生成的 v0.1.38（自包含 Release 与 Inno Setup 编译成功，回退导航菜单栏主题色覆盖并统一标题栏底色），尚未执行安装卸载全流程验收。
+截至 2026-12-16，当前工作区已完成 SQLite 统一存储（`GitHubStore.Persistence` 与 `tools/GitHubStore.SeedDb`）、设置菜单精简、远端 `catalog.json` 同步移除与软件库 143 条（并入客户端手动添加的 19 个仓库）；Debug x64 全解决方案（6 个项目）构建 **0 警告、0 错误**，同进程完整回归 **1,947 项通过、0 失败、0 跳过**（报告 `artifacts/test-results/inprocess-tests-Debug-x64.json`）。最新已打包安装产物为 2026-12-16 生成的 v0.1.41（自包含 Release 与 Inno Setup 编译成功，已安装页与启动器卸载增强），尚未执行安装卸载全流程验收。
 
-最新安装包状态见 [安装包状态](../packaging/README.md#当前产物状态2026-12-15)。自动化测试与发布输出不替代安装器安装/卸载全流程或逐款第三方安装验收；本节不宣称这些人工验收已完成。
+最新安装包状态见 [安装包状态](../packaging/README.md#当前产物状态2026-12-16)。自动化测试与发布输出不替代安装器安装/卸载全流程或逐款第三方安装验收；本节不宣称这些人工验收已完成。
 
 历史 0.1.14 综合验证为 1,750 项测试通过，并从实际 DevToys/KeePassXC 文件提取核对图标。2026-10-25 14:25（Asia/Shanghai），用户确认该轮真实使用验收通过、DevToys 启动崩溃问题已解决；此前的“图标显示待验收、启动故障待调查”状态已关闭。此项依据为用户确认，没有新增代理复现或根因分析。该确认不代表 winget 的超时、UAC 拒绝、取消、全部安装器及跨设备矩阵均已实测，扩展场景仍按 [路线图](ROADMAP.md) 补充。

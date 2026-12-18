@@ -8,9 +8,25 @@
 卸载只删除客户端安装文件与快捷方式，保留 `%LOCALAPPDATA%\GitHubStore` 中的用户数据（`githubstore.db`、旧版迁移备份等）、
 下载缓存和用户通过客户端安装的软件。启动器手动入口、启动次数及历史自定义数据同属用户数据，卸载客户端不会清空；移除启动器入口与卸载客户端/第三方软件是不同操作。
 
-## 当前产物状态（2026-12-15）
+## 当前产物状态（2026-12-16）
 
-最新本地安装包为 **v0.1.38**：[GitHubStore-Setup-0.1.38-win-x64.exe](../dist/GitHubStore-Setup-0.1.38-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.38-win-x64.exe.sha256)。在 v0.1.37 基础上回退导航菜单栏主题色覆盖并恢复默认配色，将窗口标题栏底色与左侧菜单栏统一（深色 `#202020`、浅色 `#F3F3F3`）。大小 **51,853,777 字节**，文件版本 `0.1.38.0`，SHA-256 为 `a5c6d4b7d072e1f034f97e9f5949d835e773e9ab8a2abd6d6038665a2d9e076c`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+最新本地安装包为 **v0.1.41**：[GitHubStore-Setup-0.1.41-win-x64.exe](../dist/GitHubStore-Setup-0.1.41-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.41-win-x64.exe.sha256)。在 v0.1.40 基础上增强已安装页与启动器卸载：无 Windows 登记时查找唯一的安装器自带卸载程序，启动器条目右键新增“卸载”。大小 **51,839,169 字节**，文件版本 `0.1.41.0`，SHA-256 为 `64898b0a959792f7dd83f30f29ceaa66987055b2bb2334daf6f1efb66738c7ba`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+
+Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误，同进程完整回归 **1,947 项测试通过、0 失败、0 跳过**，报告 [inprocess-tests-Debug-x64.json](../artifacts/test-results/inprocess-tests-Debug-x64.json)。Windows x64 自包含发布与 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
+
+### 历史 v0.1.40 产物（2026-12-15）
+
+**v0.1.40**：[GitHubStore-Setup-0.1.40-win-x64.exe](../dist/GitHubStore-Setup-0.1.40-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.40-win-x64.exe.sha256)。在 v0.1.39 的 Mica 标题栏延伸基础上，修复手动添加仓库时 `source` 前缀普通资产被误判为源码包导致预览无可用下载包的问题（SourceWeft 等）。大小 **51,859,046 字节**，文件版本 `0.1.40.0`，SHA-256 为 `c528644159f81653f24442fdbc23c53f8fa30995f452690dd9ab5541177b7f21`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+
+Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误，同进程完整回归 **1,943 项测试通过、0 失败、0 跳过**，报告 [inprocess-tests-Debug-x64.json](../artifacts/test-results/inprocess-tests-Debug-x64.json)。Windows x64 自包含发布与 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
+
+### 历史 v0.1.39 产物（2026-12-15）
+
+**v0.1.39**：[GitHubStore-Setup-0.1.39-win-x64.exe](../dist/GitHubStore-Setup-0.1.39-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.39-win-x64.exe.sha256)。将 Mica 标题栏无缝延伸至左侧导航栏。大小 **51,859,259 字节**，文件版本 `0.1.39.0`，SHA-256 为 `db594b97c0f48c46b1b19efdbe9f15ab05e6532cb2e362d64bf7293b40ae1f54`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
+
+### 历史 v0.1.38 产物（2026-12-15）
+
+**v0.1.38**：[GitHubStore-Setup-0.1.38-win-x64.exe](../dist/GitHubStore-Setup-0.1.38-win-x64.exe)，附 [SHA-256 校验文件](../dist/GitHubStore-Setup-0.1.38-win-x64.exe.sha256)。在 v0.1.37 基础上回退导航菜单栏主题色覆盖并恢复默认配色，将窗口标题栏底色与左侧菜单栏统一（深色 `#202020`、浅色 `#F3F3F3`）。大小 **51,853,777 字节**，文件版本 `0.1.38.0`，SHA-256 为 `a5c6d4b7d072e1f034f97e9f5949d835e773e9ab8a2abd6d6038665a2d9e076c`。构建元数据见 [installer-build.json](../dist/installer-build.json)。
 
 Debug x64 全解决方案（6 个项目）构建 0 警告、0 错误，同进程完整回归 **1,940 项测试通过、0 失败、0 跳过**，报告 [inprocess-tests-Debug-x64.json](../artifacts/test-results/inprocess-tests-Debug-x64.json)。Windows x64 自包含发布与 Inno Setup 编译成功，安装包版本与摘要已核验。本次没有替换已安装客户端，也未执行新包的安装卸载全流程。
 
@@ -61,12 +77,12 @@ Release x64 测试项目构建 0 警告、0 错误，完整回归 **1908 通过�
 先安装从 [Inno Setup 官网](https://jrsoftware.org/isdl.php) 下载的编译器，再在项目根目录运行：
 
 ```powershell
-.\scripts\build-installer.ps1 -Version 0.1.38 -CompilerPath 'C:\Path\To\ISCC.exe'
+.\scripts\build-installer.ps1 -Version 0.1.41 -CompilerPath 'C:\Path\To\ISCC.exe'
 ```
 
-上述命令展示本次 v0.1.38 产物的打包方式，该版本现已生成；再次打包应按实际发布计划设置新版本号，避免覆盖已有产物。脚本执行 Release 自包含发布，每次使用独立暂存目录，然后生成：
+上述命令展示本次 v0.1.41 产物的打包方式，该版本现已生成；再次打包应按实际发布计划设置新版本号，避免覆盖已有产物。脚本执行 Release 自包含发布，每次使用独立暂存目录，然后生成：
 
-- `dist\GitHubStore-Setup-0.1.38-win-x64.exe`
+- `dist\GitHubStore-Setup-0.1.41-win-x64.exe`
 - 对应的 `.exe.sha256` 校验文件
 - `dist\installer-build.json` 构建元数据
 

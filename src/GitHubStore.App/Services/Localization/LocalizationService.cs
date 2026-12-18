@@ -373,6 +373,7 @@ public sealed class LocalizationService : INotifyPropertyChanged
             ["InstalledStatusUnknown"] = ("暂时无法核对安装记录，此状态下不能判断是否已安装。", "Installation records cannot be verified right now. Installed state is unknown."),
             ["InstalledStatusNotInstalled"] = ("未安装", "Not installed"),
             ["InstalledRegistrationAvailable"] = ("已找到可用的 Windows 卸载登记。", "A usable Windows uninstall registration was found."),
+            ["InstalledRegistrationBundled"] = ("已找到安装程序自带的卸载程序。", "The installer's own uninstaller was found in the installation directory."),
             ["InstalledRegistrationNotFound"] = ("未匹配到可用的 Windows 卸载登记；这不表示程序已卸载。", "No usable Windows uninstall registration was matched. This does not mean the application was uninstalled."),
             ["InstalledRegistrationUnknown"] = ("暂时无法核对 Windows 卸载登记。", "The Windows uninstall registration cannot be verified right now."),
             ["InstalledRepair"] = ("定位主程序并修复", "Locate executable and repair"),

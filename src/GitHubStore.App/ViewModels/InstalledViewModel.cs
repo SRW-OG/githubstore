@@ -173,6 +173,7 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     public string SelectedRegistrationText => SelectedProgram?.RegistrationStatus switch
     {
         UninstallRegistrationStatus.Available => Text["InstalledRegistrationAvailable"],
+        UninstallRegistrationStatus.BundledUninstaller => Text["InstalledRegistrationBundled"],
         UninstallRegistrationStatus.NotFound => Text["InstalledRegistrationNotFound"],
         _ => Text["InstalledRegistrationUnknown"],
     };

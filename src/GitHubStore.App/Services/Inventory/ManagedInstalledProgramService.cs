@@ -8,14 +8,16 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
     private readonly IManagedAppLauncher _launcher;
     private readonly ManagedAppRemovalService _removal;
     private readonly RegisteredUninstallService _registered;
+    private readonly BundledUninstallerService _bundled;
 
     public ManagedInstalledProgramService(IManagedAppLauncher launcher, ManagedAppRemovalService? removal = null,
-        RegisteredUninstallService? registered = null)
+        RegisteredUninstallService? registered = null, BundledUninstallerService? bundled = null)
     {
         ArgumentNullException.ThrowIfNull(launcher);
         _launcher = launcher;
         _removal = removal ?? new ManagedAppRemovalService(launcher);
         _registered = registered ?? new RegisteredUninstallService(launcher);
+        _bundled = bundled ?? new BundledUninstallerService(launcher);
     }
 
     public async Task<IReadOnlyList<InstalledProgram>> ScanAsync(CancellationToken ct = default)
@@ -26,6 +28,7 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
         {
             ct.ThrowIfCancellationRequested();
             RegisteredUninstaller? registration = null;
+            UninstallCommand? bundledCommand = null;
             var canRemoveRegistration = false;
             // 默认按“无法核对”处理：读取失败与确实没有登记必须能区分开，不能都显示成未登记。
             var registrationStatus = UninstallRegistrationStatus.Unknown;
@@ -38,8 +41,12 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
                     {
                         canRemoveRegistration = CanForget(receipt);
                         registration = _registered.Find(receipt, entry.DisplayName);
-                        registrationStatus = registration is null
-                            ? UninstallRegistrationStatus.NotFound : UninstallRegistrationStatus.Available;
+                        if (registration is null) bundledCommand = _bundled.Find(receipt);
+                        registrationStatus = registration is not null
+                            ? UninstallRegistrationStatus.Available
+                            : bundledCommand is not null
+                                ? UninstallRegistrationStatus.BundledUninstaller
+                                : UninstallRegistrationStatus.NotFound;
                     }
                     else registrationStatus = UninstallRegistrationStatus.NotFound;
                 }
@@ -56,8 +63,9 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
                 Status = entry.Status,
                 CanRemoveRegistration = canRemoveRegistration,
                 RegistrationStatus = registrationStatus,
+                BundledUninstallerAvailable = bundledCommand is not null,
                 ProductCode = registration?.ProductCode,
-                UninstallString = registration?.CommandLine,
+                UninstallString = registration?.CommandLine ?? bundledCommand?.CommandLine,
             });
         }
         return programs.OrderBy(program => program.DisplayName, StringComparer.CurrentCultureIgnoreCase)
@@ -140,7 +148,15 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
             var receipt = await _launcher.GetAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
             // Re-read both the receipt and Windows registration. Never run a command provided by the UI snapshot.
             if (receipt is not null && !StoreOwnedInstallation.OwnsExtractedFiles(receipt))
-                return await _registered.UninstallAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
+            {
+                var registered = await _registered.UninstallAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
+                if (registered.ErrorCode is not (UninstallErrorCodes.NoUninstallString
+                    or UninstallErrorCodes.InvalidUninstallCommand)) return registered;
+                // Setup installers usually leave their own uninstaller in the application directory.
+                // Use it only after the Windows registration path found no usable command.
+                var bundled = await _bundled.UninstallAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
+                return bundled.ErrorCode == UninstallErrorCodes.NoUninstallString ? registered : bundled;
+            }
             if (!program.StoreManagedRemoval)
                 return UninstallLaunchResult.Failure(UninstallErrorCodes.NoUninstallString);
             var result = await _removal.RemoveAsync(program.SourceKeyPath, ct).ConfigureAwait(false);

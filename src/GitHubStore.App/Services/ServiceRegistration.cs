@@ -146,7 +146,8 @@ public static class ServiceRegistration
             sp.GetRequiredService<ICatalogService>(), sp.GetRequiredService<IManualAppLauncher>(),
             sp.GetRequiredService<ILauncherCustomizationStore>(), sp.GetRequiredService<ILauncherHotkeyRegistry>(),
             sp.GetRequiredService<ILauncherProgramResolver>(),
-            preferences: sp.GetRequiredService<PreferencesService>()));
+            preferences: sp.GetRequiredService<PreferencesService>(),
+            installedPrograms: sp.GetRequiredService<IInstalledProgramService>()));
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton(sp => new InstalledViewModel(
             sp.GetRequiredService<IInstalledProgramService>(), sp.GetRequiredService<LocalizationService>(),

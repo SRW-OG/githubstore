@@ -137,13 +137,23 @@ public static class GitHubResponseParser
             || name.EndsWith(".sha256", StringComparison.Ordinal) || name.EndsWith(".sha512", StringComparison.Ordinal)
             || name.EndsWith(".md5", StringComparison.Ordinal)) return AssetKind.Checksum;
         if (name.EndsWith(".sig", StringComparison.Ordinal) || name.EndsWith(".asc", StringComparison.Ordinal)) return AssetKind.Signature;
-        if (name.StartsWith("source", StringComparison.Ordinal) || name.Contains("-source.", StringComparison.Ordinal)
-            || name.Contains("-sources.", StringComparison.Ordinal)) return AssetKind.SourceArchive;
+        if (IsSourceArchiveName(name)) return AssetKind.SourceArchive;
         if (name.EndsWith(".msi", StringComparison.Ordinal)) return AssetKind.InstallerMsi;
         if (name.EndsWith(".exe", StringComparison.Ordinal)) return AssetKind.InstallerExe;
         if (name.EndsWith(".zip", StringComparison.Ordinal)) return AssetKind.ArchiveZip;
         if (name.EndsWith(".7z", StringComparison.Ordinal)) return AssetKind.Archive7z;
         return AssetKind.Unknown;
+    }
+
+    // "source"/"sources" only marks a source archive when it is a whole filename token.
+    // A product name such as SourceWeft or Sourcegraph begins with the same letters.
+    private static bool IsSourceArchiveName(string name)
+    {
+        if (name.Contains("-source.", StringComparison.Ordinal) || name.Contains("-sources.", StringComparison.Ordinal)) return true;
+        if (!name.StartsWith("source", StringComparison.Ordinal)) return false;
+        var index = "source".Length;
+        if (name.Length > index && name[index] == 's') index++;
+        return name.Length == index || name[index] is '.' or '-' or '_';
     }
 
     private static bool IsWindowsCandidate(Asset asset)

@@ -21,6 +21,7 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
     private readonly ILauncherHotkeyRegistry? _hotkeys;
     private readonly ILauncherProgramResolver _programResolver;
     private readonly PreferencesService? _preferences;
+    private readonly IInstalledProgramService? _installedPrograms;
     private Dictionary<(bool IsManual, string Id), LauncherCustomization> _customizations = [];
     private Dictionary<(bool IsManual, string Id), LauncherItemViewModel> _items = [];
     private int _customizationVersion;
@@ -37,7 +38,7 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
     public LauncherViewModel(IManagedAppLauncher launcher, LocalizationService text, ICatalogService? catalog = null,
         IManualAppLauncher? manualLauncher = null, ILauncherCustomizationStore? customizationStore = null,
         ILauncherHotkeyRegistry? hotkeys = null, ILauncherProgramResolver? programResolver = null,
-        PreferencesService? preferences = null)
+        PreferencesService? preferences = null, IInstalledProgramService? installedPrograms = null)
     {
         _launcher = launcher;
         _catalog = catalog;
@@ -46,6 +47,7 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
         _hotkeys = hotkeys;
         _programResolver = programResolver ?? new Services.Launcher.LauncherProgramResolver();
         _preferences = preferences;
+        _installedPrograms = installedPrograms;
         if (_preferences is not null) _preferences.Changed += OnPreferencesChanged;
         Text = text;
         DedupeManualLauncherEntries = preferences?.Current.DedupeManualLauncherEntries ?? true;
@@ -283,6 +285,67 @@ public sealed partial class LauncherViewModel : ObservableObject, IDisposable
         }
         finally { if (!_disposed) IsAddingManual = false; }
     }
+
+    /// <summary>
+    /// 启动器右键“卸载”：与已安装页共用同一套受管卸载流程。条目只是入口快照，真正授权仍由
+    /// IInstalledProgramService 按安装 ID 重读登记后判定；手动条目没有卸载身份，直接忽略。
+    /// </summary>
+    public async Task UninstallEntryAsync(LauncherItemViewModel item, CancellationToken ct = default)
+    {
+        if (_disposed || item.IsManual || _installedPrograms is null || IsAddingManual) return;
+        IsAddingManual = true;
+        ErrorMessage = string.Empty;
+        StatusMessage = string.Empty;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        try
+        {
+            var program = new InstalledProgram
+            {
+                DisplayName = item.DisplayName,
+                DisplayVersion = item.Version,
+                InstallLocation = Path.GetDirectoryName(item.ExecutablePath),
+                SourceKeyPath = item.InstallId,
+                Origin = RegistryOrigin.StoreInstall,
+                Status = item.RequiresRecovery ? InstalledStatus.RecoveryRequired : InstalledStatus.Installed,
+                StoreManagedRemoval = item.StoreManagedRemoval,
+                StorePerformedMsiRemoval = item.StorePerformedMsiRemoval,
+            };
+            var result = await _installedPrograms.LaunchUninstallAsync(program, cancellation.Token);
+            if (_disposed || cancellation.IsCancellationRequested) return;
+            if (result.Started)
+            {
+                StatusMessage = (result.Kind switch
+                {
+                    UninstallRemovalKind.ManagedDirectoryDeleted => Text.Format("InstalledRemoved", program.DisplayName),
+                    UninstallRemovalKind.RemovedByProductCode => Text.Format("InstalledRemovedByProductCode", program.DisplayName),
+                    _ => Text.Format("InstalledUninstallStarted", program.DisplayName),
+                }) + " " + Text["InstalledRescanHint"];
+                await RefreshEntriesAsync(cancellation.Token);
+            }
+            else
+            {
+                ErrorMessage = UninstallErrorText(result.ErrorCode, program.DisplayName);
+            }
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        catch (Exception ex) { if (!_disposed) ErrorMessage = Text.Format("InstalledUninstallFailed", ex.Message); }
+        finally { if (!_disposed) IsAddingManual = false; }
+    }
+
+    private string UninstallErrorText(string? code, string displayName) => code switch
+    {
+        UninstallErrorCodes.NoUninstallString => Text["InstalledUninstallUnavailable"],
+        UninstallErrorCodes.InvalidUninstallCommand => Text["InstalledInvalidUninstallCommand"],
+        UninstallErrorCodes.ExecutableNotFound => Text["InstalledUninstallExecutableNotFound"],
+        "uninstall_cancelled" => Text["InstalledUninstallCancelled"],
+        UninstallErrorCodes.AccessDenied => Text["UninstallAccessDenied"],
+        UninstallErrorCodes.InstallationNotFound => Text["InstalledRemovalNotFound"],
+        UninstallErrorCodes.NotStoreOwned => Text["InstalledRemovalNotStoreOwned"],
+        UninstallErrorCodes.UnsafeRemovalPath => Text["InstalledRemovalUnsafePath"],
+        UninstallErrorCodes.RemovalIncomplete => Text.Format("InstalledRemovalIncomplete", displayName),
+        UninstallErrorCodes.RemovalFailed or UninstallErrorCodes.ScanFailed => Text.Format("InstalledRemovalFailed", displayName),
+        _ => Text.Format("InstalledUninstallFailed", displayName),
+    };
 
     private static string JoinArguments(string original, string extra) =>
         original.Length == 0 ? extra : extra.Length == 0 ? original : original + " " + extra;
@@ -608,6 +671,8 @@ public sealed class LauncherItemViewModel
         IsAvailable = app.IsAvailable;
         Version = app.DisplayVersion ?? string.Empty;
         RequiresRecovery = app.Status == InstalledStatus.RecoveryRequired;
+        StoreManagedRemoval = app.StoreManagedRemoval;
+        StorePerformedMsiRemoval = app.StorePerformedMsiRemoval;
         SearchKey = app.AppId.PackageId.Value;
         Options = customization?.Options ?? new LauncherEntryOptions();
     }
@@ -646,8 +711,12 @@ public sealed class LauncherItemViewModel
     public string Version { get; } = string.Empty;
     public bool RequiresRecovery { get; }
     public bool IsManual { get; }
+    public bool StoreManagedRemoval { get; }
+    public bool StorePerformedMsiRemoval { get; }
     /// <summary>是否可“从启动器移除”：手动条目始终可以；受管条目仅在程序文件不存在或被移动时提供。</summary>
     public bool CanRemove => IsManual || !IsAvailable;
+    /// <summary>是否提供右键“卸载”：手动条目没有卸载身份；恢复中的条目不应卸载。</summary>
+    public bool CanUninstall => !IsManual && !RequiresRecovery;
     /// <summary>该条目是否在 PowerShell 终端中启动（命令行工具）。</summary>
     public bool IsConsoleApp { get; }
     public CategoryId? Category { get; }
