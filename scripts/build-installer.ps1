@@ -1,4 +1,4 @@
-param(
+﻿param(
     # 版本号同时驱动程序集版本、安装包文件名与安装器清单；三处必须来自同一个值。
     [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.1.0',
     [ValidatePattern('^[A-Za-z0-9._-]{1,64}$')][string]$TagPrefix = 'v',
@@ -14,11 +14,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $isSelfContained = ($SelfContained -eq 'true')
 $repository = Split-Path -Parent $PSScriptRoot
-# 隔离 dotnet 首次运行哨兵，避免默认用户目录无权写入导致 CLI 启动失败。
-$env:DOTNET_CLI_HOME = Join-Path $repository '.dotnet_home'
 $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
 $env:DOTNET_NOLOGO = '1'
-if (-not (Test-Path $env:DOTNET_CLI_HOME)) { $null = New-Item -ItemType Directory -Path $env:DOTNET_CLI_HOME -Force }
 if (-not $CompilerPath) {
     $candidate = Get-Command ISCC.exe -ErrorAction SilentlyContinue
     if ($candidate) { $CompilerPath = $candidate.Source }
@@ -59,8 +56,14 @@ function Resolve-MSBuild {
     return $null
 }
 $msbuildPath = Resolve-MSBuild -Explicit $MSBuildPath
-if (-not $msbuildPath) { throw 'MSBuild.exe not found. Install Visual Studio Build Tools or pass -MSBuildPath.' }
-Write-Host "使用 MSBuild：$msbuildPath"
+if ($msbuildPath) {
+    Write-Host "使用 MSBuild：$msbuildPath"
+} else {
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+        throw 'MSBuild.exe and dotnet CLI were not found. Install .NET 8 SDK or Visual Studio Build Tools.'
+    }
+    Write-Host '未找到 Visual Studio MSBuild.exe，回退使用 dotnet publish'
+}
 
 $projectFile = Join-Path $repository 'src\GitHubStore.App\GitHubStore.App.csproj'
 # 自包含发布在离线环境可能缺少与 SDK 匹配的运行时包。尝试离线合成 fallback：
@@ -81,6 +84,8 @@ $commonProps = @{
     Configuration = 'Release'
     Platform = 'x64'
     RuntimeIdentifier = 'win-x64'
+    SelfContained = $isSelfContained.ToString().ToLowerInvariant()
+    WindowsAppSDKSelfContained = 'true'
     NuGetAudit = 'false'
     UseSharedCompilation = 'false'
 }
@@ -88,25 +93,44 @@ if ($offlineConfig) {
     Write-Host "使用离线运行时 fallback 配置：$offlineConfig"
     $commonProps.RestoreConfigFile = $offlineConfig
 }
-# 1) 还原：已有 assets 时可跳过（-NoRestore）；否则执行 Restore。
-if (-not $NoRestore) {
-    $restoreArgs = @($projectFile, '-t:Restore', '-nologo', '-v:minimal')
-    foreach ($kv in $commonProps.GetEnumerator()) { $restoreArgs += "-p:$($kv.Key)=$($kv.Value)" }
-    & $msbuildPath @restoreArgs
-    if ($LASTEXITCODE -ne 0) { throw "Restore failed: $LASTEXITCODE" }
+if ($msbuildPath) {
+    # 1) 还原：已有 assets 时可跳过（-NoRestore）；否则执行 Restore。
+    if (-not $NoRestore) {
+        $restoreArgs = @($projectFile, '-t:Restore', '-nologo', '-v:minimal')
+        foreach ($kv in $commonProps.GetEnumerator()) { $restoreArgs += "-p:$($kv.Key)=$($kv.Value)" }
+        & $msbuildPath @restoreArgs
+        if ($LASTEXITCODE -ne 0) { throw "Restore failed: $LASTEXITCODE" }
+    }
+    # 2) 发布：用 MSBuild 的 Publish 目标生成自包含/framework-dependent 输出。
+    $publishArgs = @($projectFile, '-t:Publish', '-nologo', '-v:minimal', '-m:1')
+    foreach ($kv in $commonProps.GetEnumerator()) { $publishArgs += "-p:$($kv.Key)=$($kv.Value)" }
+    $publishArgs += @(
+        '-p:PublishSingleFile=false', '-p:PublishTrimmed=false',
+        '-p:DebugType=None', '-p:DebugSymbols=false',
+        "-p:AppVersion=$Version", "-p:Version=$Version",
+        "-p:PublishDir=$publishDirectory\"
+    )
+    & $msbuildPath @publishArgs
+    if ($LASTEXITCODE -ne 0) { throw "Publish failed: $LASTEXITCODE" }
+} else {
+    $dotnetArgs = @(
+        'publish', $projectFile,
+        '-c', 'Release', '-r', 'win-x64',
+        '-p:Platform=x64',
+        "-p:SelfContained=$($isSelfContained.ToString().ToLowerInvariant())",
+        '-p:WindowsAppSDKSelfContained=true',
+        '-p:PublishSingleFile=false', '-p:PublishTrimmed=false',
+        '-p:DebugType=None', '-p:DebugSymbols=false',
+        '-p:NuGetAudit=false', '-p:UseSharedCompilation=false',
+        "-p:AppVersion=$Version", "-p:Version=$Version",
+        '-m:1', '-nr:false', '-v:minimal',
+        '-o', $publishDirectory
+    )
+    if ($NoRestore) { $dotnetArgs += '--no-restore' }
+    if ($offlineConfig) { $dotnetArgs += "-p:RestoreConfigFile=$offlineConfig" }
+    & dotnet @dotnetArgs
+    if ($LASTEXITCODE -ne 0) { throw "Publish failed: $LASTEXITCODE" }
 }
-# 2) 发布：用 MSBuild 的 Publish 目标生成自包含/framework-dependent 输出。
-$publishArgs = @($projectFile, '-t:Publish', '-nologo', '-v:minimal', '-m:1')
-foreach ($kv in $commonProps.GetEnumerator()) { $publishArgs += "-p:$($kv.Key)=$($kv.Value)" }
-$publishArgs += @(
-    "-p:SelfContained=$($isSelfContained.ToString().ToLowerInvariant())",
-    '-p:WindowsAppSDKSelfContained=true', '-p:PublishSingleFile=false', '-p:PublishTrimmed=false',
-    '-p:DebugType=None', '-p:DebugSymbols=false',
-    "-p:AppVersion=$Version", "-p:Version=$Version",
-    "-p:PublishDir=$publishDirectory\"
-)
-& $msbuildPath @publishArgs
-if ($LASTEXITCODE -ne 0) { throw "Publish failed: $LASTEXITCODE" }
 # 自包含发布必须携带完整运行时；framework-dependent 只要求程序集与 WindowsAppSDK。
 if ($isSelfContained) {
     foreach ($required in @('githubstore-ui.exe', 'githubstore-ui.dll', 'coreclr.dll', 'hostfxr.dll',
@@ -136,7 +160,10 @@ $seedTool = Join-Path $repository 'tools\GitHubStore.SeedDb\GitHubStore.SeedDb.c
 if (Test-Path -LiteralPath $catalogFile -PathType Leaf) {
     $seedDirectory = Join-Path $publishDirectory 'seed'
     Write-Host '生成安装包种子数据库（CuratedCatalog.seed.json → githubstore.db）…'
-    & dotnet run --project $seedTool -c Release -p:NuGetAudit=false -- $catalogFile $seedDirectory
+    & dotnet build $seedTool -c Release -p:NuGetAudit=false -p:UseSharedCompilation=false -m:1 -nr:false -v:minimal
+    if ($LASTEXITCODE -ne 0) { throw "Seed tool build failed: $LASTEXITCODE" }
+    $seedDll = Join-Path $repository 'tools\GitHubStore.SeedDb\bin\Release\net8.0\GitHubStore.SeedDb.dll'
+    & dotnet $seedDll $catalogFile $seedDirectory
     if ($LASTEXITCODE -ne 0) { throw "Seed database generation failed: $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath (Join-Path $seedDirectory 'githubstore.db') -PathType Leaf)) {
         throw 'Seed database was not produced.'
