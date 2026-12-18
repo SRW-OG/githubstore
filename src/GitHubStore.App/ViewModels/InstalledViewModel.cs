@@ -26,6 +26,7 @@ public sealed class InstalledProgramListItem : ObservableObject
 {
     private GitHubStore.App.Services.Installation.PortableUpgradeCandidate? _candidate;
     private string? _candidateErrorCode;
+    private string? _probedLatestTag;
     private bool _canRollback;
 
     public InstalledProgramListItem(InstalledProgram program, LocalizationService text)
@@ -48,10 +49,11 @@ public sealed class InstalledProgramListItem : ObservableObject
     public bool HasInstalledAt => Program.InstalledAt is not null;
 
     /// <summary>
-    /// 只有查到真实候选，或目录明确返回“没有候选”时才展示版本。
+    /// 只有查到真实候选，或免配额探测确认了更新标签，或目录明确返回“没有候选”时才展示版本。
     /// 目录不可用表示没有核对成功，不能把当前版本冒充成最新版。
     /// </summary>
     public string LatestVersion => _candidate?.CandidateVersion
+        ?? _probedLatestTag
         ?? (_candidateErrorCode == GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.CandidateNotFound
             ? CurrentVersion : "—");
 
@@ -62,11 +64,22 @@ public sealed class InstalledProgramListItem : ObservableObject
     internal GitHubStore.App.Services.Installation.PortableUpgradeCandidate? Candidate => _candidate;
     internal string? CandidateErrorCode => _candidateErrorCode;
 
-    internal void SetCandidateResult(GitHubStore.App.Services.Installation.PortableUpgradeCandidateResult result)
+    internal void SetCandidateResult(GitHubStore.App.Services.Installation.PortableUpgradeCandidateResult result,
+        string? probedLatestTag = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         _candidate = result.Candidate;
         _candidateErrorCode = result.ErrorCode;
+        // 仅当探测结果来自 GitHub 且严格新于当前安装版本时作为兜底展示（如 API 限流导致未能拉取资产）；
+        // CanUpdate 依然要求必须有真实可下载资产的 Candidate。
+        _probedLatestTag = result.Candidate is null
+            && !string.IsNullOrWhiteSpace(probedLatestTag)
+            && !string.IsNullOrWhiteSpace(Program.DisplayVersion)
+            && GitHubStore.Core.Catalog.VersionComparer.Relate(
+                new GitHubStore.Core.Abstractions.Version { Raw = Program.DisplayVersion, Scheme = VersionScheme.Opaque },
+                probedLatestTag) == GitHubStore.Core.Catalog.VersionRelation.Newer
+            ? probedLatestTag
+            : null;
         OnPropertyChanged(nameof(LatestVersion));
         OnPropertyChanged(nameof(CanUpdate));
     }
@@ -184,11 +197,13 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     {
         if (_loadedOnce || _disposed) return;
         _loadedOnce = true;
-        await RescanAsync(ct);
+        await RescanCoreAsync(forceProbe: false, ct);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private async Task RescanAsync(CancellationToken ct)
+    private Task RescanAsync(CancellationToken ct) => RescanCoreAsync(forceProbe: true, ct);
+
+    private async Task RescanCoreAsync(bool forceProbe, CancellationToken ct)
     {
         if (_disposed || _uninstallInProgress) return;
         CancelAiAnalysis(clearResult: true);
@@ -206,7 +221,7 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
             var programs = await _service.ScanAsync(cancellation.Token);
             if (!IsCurrentScan(version, cancellation)) return;
             var installedItems = programs.Select(program => new InstalledProgramListItem(program, Text)).ToArray();
-            await InspectInstalledItemsAsync(installedItems, cancellation.Token);
+            await InspectInstalledItemsAsync(installedItems, forceProbe, cancellation.Token);
             if (!IsCurrentScan(version, cancellation)) return;
             _all = programs;
             _allInstalledItems = installedItems;
@@ -236,38 +251,53 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     private bool IsCurrentScan(int version, CancellationTokenSource cancellation) =>
         !_disposed && version == _scanVersion && !cancellation.IsCancellationRequested;
 
-    private async Task InspectInstalledItemsAsync(IReadOnlyList<InstalledProgramListItem> items, CancellationToken ct)
+    private async Task InspectInstalledItemsAsync(IReadOnlyList<InstalledProgramListItem> items, bool forceProbe, CancellationToken ct)
     {
-        if (_upgrades is null) return;
-        foreach (var item in items)
+        if (_upgrades is null || items.Count == 0) return;
+        using var concurrency = new SemaphoreSlim(4, 4);
+        var tasks = items.Select(async item =>
         {
-            ct.ThrowIfCancellationRequested();
             var program = item.Program;
             var canInspect = program.Origin == RegistryOrigin.StoreInstall
                 && program.Status == InstalledStatus.Installed
                 && !string.IsNullOrWhiteSpace(program.SourceKeyPath);
-            if (!canInspect) continue;
+            if (!canInspect) return (Item: item, Inspected: false, CanRollback: false,
+                Result: (GitHubStore.App.Services.Installation.PortableUpgradeCandidateResult?)null, ProbedTag: (string?)null);
 
+            await concurrency.WaitAsync(ct);
             try
             {
+                ct.ThrowIfCancellationRequested();
+                var probed = await _upgrades.RefreshCatalogIfOutdatedAsync(program.SourceKeyPath, forceProbe, ct);
                 var rollback = await _upgrades.FindRollbackCandidateAsync(program.SourceKeyPath, ct);
-                item.SetRollbackAvailability(rollback.Candidate is not null);
                 var candidateResult = await _upgrades.FindCandidateAsync(program.SourceKeyPath, ct);
                 // 绿色/便携安装走便携更新；安装器（EXE/MSI）安装允许用“运行新安装包”的方式更新。
                 if (candidateResult.Candidate is null
                     && candidateResult.ErrorCode == GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.NotPortable
                     && _appInstall is not null)
                     candidateResult = await _upgrades.FindInstallerCandidateAsync(program.SourceKeyPath, ct);
-                item.SetCandidateResult(candidateResult);
+                return (Item: item, Inspected: true, CanRollback: rollback.Candidate is not null,
+                    Result: (GitHubStore.App.Services.Installation.PortableUpgradeCandidateResult?)candidateResult,
+                    ProbedTag: probed?.LatestTag);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception)
             {
                 // 核对失败不能让安装库存本身消失，也不能因此宣称当前版本已经是最新、或可回退。
-                item.SetRollbackAvailability(false);
-                item.SetCandidateResult(new(null,
-                    GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.CatalogUnavailable));
+                return (Item: item, Inspected: true, CanRollback: false,
+                    Result: (GitHubStore.App.Services.Installation.PortableUpgradeCandidateResult?)new(null,
+                        GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.CatalogUnavailable),
+                    ProbedTag: (string?)null);
             }
+            finally { concurrency.Release(); }
+        }).ToArray();
+
+        var results = await Task.WhenAll(tasks);
+        foreach (var entry in results)
+        {
+            if (!entry.Inspected || entry.Result is null) continue;
+            entry.Item.SetRollbackAvailability(entry.CanRollback);
+            entry.Item.SetCandidateResult(entry.Result, entry.ProbedTag);
         }
     }
 
@@ -494,7 +524,17 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
             if (!_disposed) IsBusy = false;
             // 重扫必须在这里做：RescanAsync 见到 _uninstallInProgress 会直接早退，
             // 在 try 内部调用等于什么都没刷新，界面会继续显示已被替换掉的旧状态。
-            if (!_disposed && !cancellation.IsCancellationRequested && refresh) await RescanAsync(CancellationToken.None);
+            if (!_disposed && !cancellation.IsCancellationRequested && refresh)
+            {
+                var preservedError = ErrorMessage;
+                var preservedStatus = StatusMessage;
+                await RescanCoreAsync(forceProbe: false, CancellationToken.None);
+                if (!_disposed && string.IsNullOrEmpty(ErrorMessage))
+                {
+                    if (!string.IsNullOrEmpty(preservedError)) ErrorMessage = preservedError;
+                    else if (!string.IsNullOrEmpty(preservedStatus)) StatusMessage = preservedStatus;
+                }
+            }
         }
     }
 
@@ -600,11 +640,16 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         {
             ErrorMessage = string.Empty;
             StatusMessage = Text["InstalledUpdateChecking"];
-            var result = await _upgrades!.FindCandidateAsync(installationId, cancellation.Token);
+            var probed = await _upgrades!.RefreshCatalogIfOutdatedAsync(installationId, forceProbe: true, cancellation.Token);
+            var result = await _upgrades.FindCandidateAsync(installationId, cancellation.Token);
+            if (result.Candidate is null
+                && result.ErrorCode == GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.NotPortable
+                && _appInstall is not null)
+                result = await _upgrades.FindInstallerCandidateAsync(installationId, cancellation.Token);
             if (_disposed || cancellation.IsCancellationRequested) return;
             var item = _allInstalledItems.FirstOrDefault(candidate =>
                 candidate.Program.SourceKeyPath == installationId);
-            item?.SetCandidateResult(result);
+            item?.SetCandidateResult(result, probed?.LatestTag);
             StatusMessage = string.Empty;
             if (SelectedProgram?.SourceKeyPath == installationId)
             {
@@ -681,7 +726,17 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                     StatusMessage = Text.Format("InstalledUpdateApplied", program.DisplayName, candidate.CandidateVersion);
                     return true;
                 }
-                ErrorMessage = Text["InstalledUpdateFailed"];
+                var errorKey = InstallationViewModel.ErrorKey(install.ErrorCode);
+                if (errorKey == "InstallCancelled")
+                {
+                    StatusMessage = Text["InstallCancelled"];
+                    ErrorMessage = string.Empty;
+                }
+                else
+                {
+                    StatusMessage = string.Empty;
+                    ErrorMessage = errorKey == "InstallFailed" ? Text["InstalledUpdateFailed"] : Text[errorKey];
+                }
                 return false;
             }
             var result = await _upgrades.UpdateAsync(new GitHubStore.App.Services.Installation.PortableUpgradeRequest
@@ -711,8 +766,15 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
             if (!_disposed)
             {
                 IsBusy = false;
+                var preservedError = ErrorMessage;
+                var preservedStatus = StatusMessage;
                 // 无论成败都重新查一遍：成功要反映新版本，失败可能已还原成旧版本。
-                await RescanAsync(CancellationToken.None);
+                await RescanCoreAsync(forceProbe: false, CancellationToken.None);
+                if (!_disposed && string.IsNullOrEmpty(ErrorMessage))
+                {
+                    if (!string.IsNullOrEmpty(preservedError)) ErrorMessage = preservedError;
+                    else if (!string.IsNullOrEmpty(preservedStatus)) StatusMessage = preservedStatus;
+                }
             }
         }
     }

@@ -103,7 +103,8 @@ public static class GitHubResponseParser
         var downloadUrl = SafeHttps(Text(asset, "browser_download_url"));
         if (downloadUrl is null) return null;
         var arch = lower.Contains("arm64", StringComparison.Ordinal) || lower.Contains("aarch64", StringComparison.Ordinal)
-            ? Arch.Arm64 : lower.Contains("x64", StringComparison.Ordinal) || lower.Contains("amd64", StringComparison.Ordinal)
+            ? Arch.Arm64 : lower.Contains("x86_64", StringComparison.Ordinal) || lower.Contains("x86-64", StringComparison.Ordinal)
+                || lower.Contains("x64", StringComparison.Ordinal) || lower.Contains("amd64", StringComparison.Ordinal)
             ? Arch.Amd64 : lower.Contains("x86", StringComparison.Ordinal) || lower.Contains("win32", StringComparison.Ordinal)
             ? Arch.X86 : Arch.Unknown;
         var installer = kind switch

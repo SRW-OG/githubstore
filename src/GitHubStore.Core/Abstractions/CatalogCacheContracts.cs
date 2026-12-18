@@ -48,4 +48,18 @@ public interface IAppVersionProbe
     /// 返回 null 表示无法确定（无发行、网络失败或响应不符合预期），调用方不得据此猜测版本。
     /// </summary>
     Task<LatestVersionInfo?> ProbeAsync(string owner, string repository, CancellationToken ct = default);
+
+    /// <summary>允许显式刷新绕过本地 TTL 缓存重新探测；默认回退到 <see cref="ProbeAsync(string, string, CancellationToken)"/>。</summary>
+    Task<LatestVersionInfo?> ProbeAsync(string owner, string repository, bool forceRefresh, CancellationToken ct = default)
+        => ProbeAsync(owner, repository, ct);
+}
+
+/// <summary>按单个应用刷新目录元数据，避免整库批量刷新消耗额度。</summary>
+public interface ICatalogAppRefresher
+{
+    /// <summary>
+    /// 刷新指定应用在软件库中的最新元数据与发行版并落库。
+    /// 目录中不存在该应用时返回 null。
+    /// </summary>
+    Task<AppDetail?> RefreshAppAsync(AppId id, bool forceRefresh = false, CancellationToken ct = default);
 }

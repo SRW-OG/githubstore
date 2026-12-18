@@ -38,6 +38,12 @@ public sealed record OperationLogEntry
 /// </summary>
 public sealed class OperationLog
 {
+    public const string ActionInstall = "install";
+    public const string ActionInstallFailed = "install_failed";
+    public const string ActionUpgrade = "upgrade";
+    public const string ActionUpgradeFailed = "upgrade_failed";
+    public const string ActionRollback = "rollback";
+    public const string ActionRollbackFailed = "rollback_failed";
     public const string ActionUninstall = "uninstall";
     public const string ActionUninstallFailed = "uninstall_failed";
     public const string ActionScan = "scan";

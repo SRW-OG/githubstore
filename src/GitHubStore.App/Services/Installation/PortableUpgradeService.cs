@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using GitHubStore.App.Services.Download;
+using GitHubStore.App.Services.Inventory;
 using GitHubStore.App.Services.Preferences;
 using GitHubStore.Core.Abstractions;
 using GitHubStore.Core.Catalog;
@@ -332,6 +333,9 @@ public sealed class PortableUpgradeService
     private readonly Func<string> _root;
     private readonly PackageCacheService _packageCache;
     private readonly ICatalogService? _catalog;
+    private readonly IAppVersionProbe? _versionProbe;
+    private readonly ICatalogAppRefresher? _catalogRefresher;
+    private readonly OperationLog? _operationLog;
     private readonly Func<PortableUpgradePhase, CancellationToken, Task>? _checkpoint;
 
     /// <param name="installRootProvider">
@@ -348,7 +352,9 @@ public sealed class PortableUpgradeService
     /// </param>
     public PortableUpgradeService(IDownloadService downloads, IManagedAppLauncher launcher, PreferencesService preferences,
         string dataDirectory, Func<string>? installRootProvider = null, PackageCacheService? packageCache = null,
-        Func<PortableUpgradePhase, CancellationToken, Task>? checkpoint = null, ICatalogService? catalog = null)
+        Func<PortableUpgradePhase, CancellationToken, Task>? checkpoint = null, ICatalogService? catalog = null,
+        IAppVersionProbe? versionProbe = null, ICatalogAppRefresher? catalogRefresher = null,
+        OperationLog? operationLog = null)
     {
         ArgumentNullException.ThrowIfNull(downloads);
         ArgumentNullException.ThrowIfNull(launcher);
@@ -358,6 +364,9 @@ public sealed class PortableUpgradeService
         _launcher = launcher;
         _preferences = preferences;
         _catalog = catalog;
+        _versionProbe = versionProbe;
+        _catalogRefresher = catalogRefresher ?? catalog as ICatalogAppRefresher;
+        _operationLog = operationLog;
         _dataDirectory = Path.GetFullPath(dataDirectory);
         _gate = Gates.GetOrAdd(_dataDirectory, _ => new SemaphoreSlim(1, 1));
         _root = installRootProvider ?? (() => launcher.InstallRoot);
@@ -565,10 +574,86 @@ public sealed class PortableUpgradeService
         return new(null, PortableUpgradeErrorCodes.CandidateNotFound);
     }
 
+    /// <summary>
+    /// 使用免配额版本探测（<see cref="IAppVersionProbe"/>）检查指定安装对应的 GitHub 仓库是否有新发行版；
+    /// 仅当探测到的最新标签不同于本地目录快照时，才按单应用刷新完整发行版与资产列表（避免整库刷新耗尽 API 配额）。
+    /// 任何网络/限流失败均安全吞掉并返回已探测到的标签（若有），绝不破坏离线扫描或本地目录数据。
+    /// </summary>
+    public async Task<LatestVersionInfo?> RefreshCatalogIfOutdatedAsync(string installId, bool forceProbe = false,
+        CancellationToken ct = default)
+    {
+        if (!ValidText(installId, 256) || _catalog is null || (_versionProbe is null && _catalogRefresher is null))
+            return null;
+        if (HasPendingRecovery(installId)) return null;
+
+        InstallRecord? receipt;
+        try { receipt = await _launcher.GetAsync(installId, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) { return null; }
+        if (receipt is null) return null;
+
+        AppDetail detail;
+        try { detail = await _catalog.GetAppAsync(receipt.AppId, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) { return null; }
+        if (detail?.App is not { } app || app.Id != receipt.AppId) return null;
+
+        var policy = detail.PackagePolicy;
+        if (policy?.ReleaseChannel == PackageReleaseChannel.Pinned)
+        {
+            if (detail.Releases.Count == 0 && _catalogRefresher is not null)
+                await TryRefreshSingleAppAsync(receipt.AppId, forceRefresh: false, ct).ConfigureAwait(false);
+            return null;
+        }
+        if (policy?.ReleaseChannel == PackageReleaseChannel.LatestPrerelease)
+        {
+            // releases/latest 重定向仅返回正式版；预发布通道改为按需走条件缓存刷新单应用。
+            if (_catalogRefresher is not null && (forceProbe || app.Stale))
+                await TryRefreshSingleAppAsync(receipt.AppId, forceRefresh: forceProbe, ct).ConfigureAwait(false);
+            return null;
+        }
+
+        var cachedTag = DefaultAssetSelectionPolicy.SelectRelease(detail)?.TagName;
+        LatestVersionInfo? probed = null;
+        if (_versionProbe is not null)
+        {
+            try { probed = await _versionProbe.ProbeAsync(app.Owner, app.Repo, forceProbe, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) { Trace.WriteLine(ex); }
+
+            if (probed?.LatestTag is { Length: > 0 } latestTag)
+            {
+                if (!string.Equals(latestTag, cachedTag, StringComparison.OrdinalIgnoreCase) && _catalogRefresher is not null)
+                    await TryRefreshSingleAppAsync(receipt.AppId, forceRefresh: true, ct).ConfigureAwait(false);
+                return probed;
+            }
+        }
+
+        // 探测未返回标签且用户显式要求强制刷新时，退回单应用条件请求（ETag/304 不消耗额度）。
+        if (forceProbe && _catalogRefresher is not null)
+            await TryRefreshSingleAppAsync(receipt.AppId, forceRefresh: false, ct).ConfigureAwait(false);
+        return probed;
+    }
+
+    private async Task TryRefreshSingleAppAsync(AppId appId, bool forceRefresh, CancellationToken ct)
+    {
+        if (_catalogRefresher is null) return;
+        try { await _catalogRefresher.RefreshAppAsync(appId, forceRefresh, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { Trace.WriteLine(ex); }
+    }
+
     /// <summary>挑选与当前架构匹配的安装器资产（.exe/.msi/.msix）；不选便携压缩包。</summary>
     private static Asset? SelectInstallerAsset(Release release, CatalogApp app, Arch architecture, PackagePolicy? policy)
     {
         var repository = $"{app.Owner}/{app.Repo}";
+        if (policy is { AssetRules.Count: > 0 })
+        {
+            var configured = policy with { InstallFormat = PackageInstallFormat.Installer };
+            var matched = DefaultAssetSelectionPolicy.GetEligibleAssets(release.Assets, architecture, repository, configured)
+                .FirstOrDefault();
+            if (matched is not null) return matched;
+        }
         var installerPolicy = new PackagePolicy
         {
             ReleaseChannel = policy?.ReleaseChannel ?? PackageReleaseChannel.Stable,
@@ -582,7 +667,7 @@ public sealed class PortableUpgradeService
 
     /// <summary>
     /// 在一个发行版里挑选可用于整目录替换的便携资产：策略存在时走策略，否则用默认选择策略，
-    /// 再按同一套口径确认它确实是便携产物。普通的 .exe 安装器永远不会被选中。
+    /// 再按与 <see cref="AppInstallService"/> 一致的口径确认它确实是便携产物。普通的 .exe 安装器永远不会被选中。
     /// </summary>
     private static Asset? SelectPortableAsset(Release release, CatalogApp app, Arch architecture, PackagePolicy? policy)
     {
@@ -597,11 +682,12 @@ public sealed class PortableUpgradeService
         // 7z 目前不支持（UpdateAsync 也会拒绝），绝不能把它当成可更新的候选展示给用户。
         var extension = Path.GetExtension(selected.Name).ToLowerInvariant();
         if (extension is not (".zip" or ".exe")) return null;
-        // 策略里的可执行相对路径等显式声明可以确认便携性，因此两者取“或”：
-        // 默认命名约定识别不了时，显式配置仍然是有效的证据。
-        if (policy is not null && policy.InstallFormat is PackageInstallFormat.PortableArchive
-            or PackageInstallFormat.PortableExecutable) return selected;
-        return DefaultAssetSelectionPolicy.IsRecognizedPortable(selected, repository) ? selected : null;
+        // 经 DefaultAssetSelectionPolicy 选中的 .zip（含配对绿色压缩包、以及 Auto 格式下命中 AssetRules 的 .zip）
+        // 在首次安装时一律按便携绿色包解包；升级候选必须保持同一口径，否则已安装页会漏报新版。
+        if (extension == ".zip") return selected;
+        if (policy is not null && policy.InstallFormat == PackageInstallFormat.PortableExecutable) return selected;
+        return selected.Kind == AssetKind.PortableExe
+            || DefaultAssetSelectionPolicy.IsRecognizedPortable(selected, repository) ? selected : null;
     }
 
     /// <summary>
@@ -811,11 +897,13 @@ public sealed class PortableUpgradeService
                 filesMayRemain = true;
             await DeleteMetadataAsync(GetJournalPath(request.InstallId), CancellationToken.None).ConfigureAwait(false);
             Report(progress, PortableUpgradePhase.Completed, 100);
-            return new(true, InstallId: request.InstallId, TargetDirectory: target, ExecutablePath: executable,
+            var succeeded = new PortableUpgradeResult(true, InstallId: request.InstallId, TargetDirectory: target, ExecutablePath: executable,
                 DisplayVersion: request.Release.TagName,
                 // journal 没能删掉（提交标记已落盘）时不算残留文件，只是留了一份可忽略的元数据；
                 // 真正可能残留的是删不掉的旧版本目录。
                 FilesMayRemain: filesMayRemain || !committed);
+            await LogUpgradeAsync(request, target, allowDowngrade, succeeded, null).ConfigureAwait(false);
+            return succeeded;
         }
         catch (PortableUpgradeSimulatedCrashException)
         {
@@ -823,14 +911,14 @@ public sealed class PortableUpgradeService
             // 把“备份还在、目标目录已不在、journal 还在”的现场留给启动恢复流程验证。
             throw;
         }
-        catch (OperationCanceledException) { return await FailAsync(PortableUpgradeErrorCodes.Cancelled).ConfigureAwait(false); }
-        catch (UpgradeRequestException ex) { return await FailAsync(ex.Code).ConfigureAwait(false); }
-        catch (UpgradePathException) { return await FailAsync(PortableUpgradeErrorCodes.UnsafePath).ConfigureAwait(false); }
-        catch (InvalidDataException) { return await FailAsync(PortableUpgradeErrorCodes.InvalidArchive).ConfigureAwait(false); }
-        catch (UnauthorizedAccessException) { return await FailAsync(PortableUpgradeErrorCodes.AccessDenied).ConfigureAwait(false); }
+        catch (OperationCanceledException ex) { return await FailAsync(PortableUpgradeErrorCodes.Cancelled, ex).ConfigureAwait(false); }
+        catch (UpgradeRequestException ex) { return await FailAsync(ex.Code, ex).ConfigureAwait(false); }
+        catch (UpgradePathException ex) { return await FailAsync(PortableUpgradeErrorCodes.UnsafePath, ex).ConfigureAwait(false); }
+        catch (InvalidDataException ex) { return await FailAsync(PortableUpgradeErrorCodes.InvalidArchive, ex).ConfigureAwait(false); }
+        catch (UnauthorizedAccessException ex) { return await FailAsync(PortableUpgradeErrorCodes.AccessDenied, ex).ConfigureAwait(false); }
         catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException)
-        { return await FailAsync(PortableUpgradeErrorCodes.IoFailed).ConfigureAwait(false); }
-        catch (Exception) { return await FailAsync(PortableUpgradeErrorCodes.Failed).ConfigureAwait(false); }
+        { return await FailAsync(PortableUpgradeErrorCodes.IoFailed, ex).ConfigureAwait(false); }
+        catch (Exception ex) { return await FailAsync(PortableUpgradeErrorCodes.Failed, ex).ConfigureAwait(false); }
         finally
         {
             // 只清理本进程自己创建、且位于安装根目录之下的暂存目录。
@@ -845,7 +933,7 @@ public sealed class PortableUpgradeService
         /// 此时用户的安装可能已被破坏，绝不能只报一句“io 失败”掩盖这一点。
         /// 还原失败时备份与 journal 都留在原处，交由启动恢复流程重试；这里绝不删除它们。
         /// </summary>
-        async Task<PortableUpgradeResult> FailAsync(string code)
+        async Task<PortableUpgradeResult> FailAsync(string code, Exception? exception = null)
         {
             var restored = false;
             if (backupStarted && journal is not null && root is not null)
@@ -860,9 +948,36 @@ public sealed class PortableUpgradeService
                 await DeleteMetadataAsync(GetJournalPath(request.InstallId), CancellationToken.None).ConfigureAwait(false);
             }
             var filesMayRemain = backupStarted && !restored;
-            return new(false, backupStarted && !restored ? PortableUpgradeErrorCodes.RollbackFailed : code,
+            var failed = new PortableUpgradeResult(false, backupStarted && !restored ? PortableUpgradeErrorCodes.RollbackFailed : code,
                 request.InstallId, target, FilesRestored: restored, FilesMayRemain: filesMayRemain);
+            await LogUpgradeAsync(request, target, allowDowngrade, failed, exception).ConfigureAwait(false);
+            return failed;
         }
+    }
+
+    private Task LogUpgradeAsync(PortableUpgradeRequest? request, string? target, bool isRollback,
+        PortableUpgradeResult result, Exception? exception)
+    {
+        if (_operationLog is null) return Task.CompletedTask;
+        var action = isRollback
+            ? (result.Succeeded ? OperationLog.ActionRollback : OperationLog.ActionRollbackFailed)
+            : (result.Succeeded ? OperationLog.ActionUpgrade : OperationLog.ActionUpgradeFailed);
+        var parts = new List<string>(4);
+        if (request?.Asset?.Name is { Length: > 0 } assetName) parts.Add("asset=" + assetName);
+        if (result.FilesRestored) parts.Add("filesRestored=true");
+        if (result.FilesMayRemain) parts.Add("filesMayRemain=true");
+        if (exception is not null) parts.Add("exception=" + exception.GetType().Name);
+        return _operationLog.AppendAsync(new OperationLogEntry
+        {
+            Timestamp = DateTimeOffset.UtcNow,
+            Action = action,
+            DisplayName = request?.App?.DisplayName ?? string.Empty,
+            Publisher = request?.App?.Owner,
+            Version = request?.Release?.TagName,
+            Path = target,
+            Outcome = result.Succeeded ? "succeeded" : (result.ErrorCode ?? PortableUpgradeErrorCodes.Failed),
+            Detail = parts.Count > 0 ? string.Join("; ", parts) : null,
+        });
     }
 
     /// <summary>

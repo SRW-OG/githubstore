@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
 using GitHubStore.Core.Abstractions;
 using Microsoft.Win32;
 
@@ -79,7 +80,8 @@ public sealed class RegisteredUninstallService
 
     private bool Matches(RegisteredUninstaller item, InstallRecord receipt, string displayName)
     {
-        if (!SameDirectory(item.InstallLocation, receipt.TargetDir) || Name(item.DisplayName) != Name(displayName)) return false;
+        if (!SameDirectory(item.InstallLocation, receipt.TargetDir)
+            || !MatchesDisplayName(item.DisplayName, displayName)) return false;
         if (receipt.Installer == InstallerKind.Msi)
         {
             if (!Guid.TryParseExact(item.ProductCode, "B", out var registered)) return false;
@@ -89,15 +91,49 @@ public sealed class RegisteredUninstallService
         return _validator.TryValidate(item.CommandLine, out _, out _);
     }
 
-    private static string Name(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+    // Inno Setup（尤其是中文安装向导）常在 DisplayName 末尾追加“版本 2.7.6”或“1.2.3”；
+    // 仅剥离末尾纯版本子句，绝不把“Tool Helper”误判为“Tool”。
+    private static readonly Regex TrailingVersionSuffix = new(
+        @"(?:\s+(?:v|ver|version|版本))?\s+v?\d+(?:\.\d+)+(?:[-+._a-z0-9]*)?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    internal static string NormalizeName(string value)
+        => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    internal static bool MatchesDisplayName(string registeredDisplayName, string targetName)
+    {
+        var expected = NormalizeName(targetName);
+        if (expected.Length == 0) return false;
+        var actual = NormalizeName(registeredDisplayName);
+        if (actual == expected) return true;
+        var stripped = TrailingVersionSuffix.Replace(registeredDisplayName.Trim(), string.Empty);
+        return !string.Equals(stripped, registeredDisplayName.Trim(), StringComparison.Ordinal)
+            && NormalizeName(stripped) == expected;
+    }
+
+    /// <summary>
+    /// 剥离 Windows 注册表 InstallLocation 外层的成对双引号（常见于 NSIS/Tauri 安装器，
+    /// 如 <c>"C:\githubapps\yunyu-drive"</c>）。仅去除最外层一对引号，不放宽内部非法字符校验。
+    /// </summary>
+    internal static string? NormalizeInstallLocation(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (trimmed.Length >= 2 && trimmed[0] == '"' && trimmed[^1] == '"')
+            trimmed = trimmed[1..^1].Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
     private static bool SameDirectory(string? left, string? right)
     {
-        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+        var normalizedLeft = NormalizeInstallLocation(left);
+        var normalizedRight = NormalizeInstallLocation(right);
+        if (normalizedLeft is null || normalizedRight is null) return false;
         try
         {
-            return Path.IsPathFullyQualified(left) && Path.IsPathFullyQualified(right)
-                && Path.TrimEndingDirectorySeparator(Path.GetFullPath(left))
-                    .Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)), StringComparison.OrdinalIgnoreCase);
+            return Path.IsPathFullyQualified(normalizedLeft) && Path.IsPathFullyQualified(normalizedRight)
+                && Path.TrimEndingDirectorySeparator(Path.GetFullPath(normalizedLeft))
+                    .Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(normalizedRight)), StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception) { return false; }
     }
@@ -124,7 +160,7 @@ public sealed class RegisteredUninstallService
                 using var key = root.OpenSubKey(keyName);
                 if (key is null) continue;
                 var name = key.GetValue("DisplayName") as string;
-                var location = key.GetValue("InstallLocation") as string;
+                var location = NormalizeInstallLocation(key.GetValue("InstallLocation") as string);
                 var command = key.GetValue("UninstallString") as string;
                 if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(location)
                     || string.IsNullOrWhiteSpace(command)) continue;

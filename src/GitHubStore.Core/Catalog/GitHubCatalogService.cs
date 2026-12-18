@@ -13,7 +13,7 @@ namespace GitHubStore.Core.Catalog;
 /// Public GitHub repository metadata with an offline seed and an atomic per-user cache.
 /// Repository membership is local user data, not a signed software source or install approval.
 /// </summary>
-public sealed partial class GitHubCatalogService : ICatalogService, ISearchService, IRepositoryCatalogService, IPackagePolicyCatalogService
+public sealed partial class GitHubCatalogService : ICatalogService, ISearchService, IRepositoryCatalogService, IPackagePolicyCatalogService, ICatalogAppRefresher
 {
     public static SourceInstanceId ManualSourceId { get; } = new(new Guid("bf1d349a-2696-40b5-98ac-b8f37e904d86"));
     private static readonly JsonSerializerOptions CacheJson = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
@@ -377,11 +377,36 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         NotifyUpdated();
     }
 
+    public async Task<AppDetail?> RefreshAppAsync(AppId id, bool forceRefresh = false, CancellationToken ct = default)
+    {
+        await InitializeAsync(ct).ConfigureAwait(false);
+        AppDetail merged;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var index = Array.FindIndex(_entries, entry => entry.App.Id == id);
+            if (index < 0) return null;
+            var entry = _entries[index];
+            var refreshed = await FetchWithBackoffAsync(entry, ct, forceRefresh).ConfigureAwait(false);
+            merged = ApplyDescriptionOverride(
+                refreshed with { Curation = refreshed.Curation ?? entry.Curation, PackagePolicy = entry.PackagePolicy },
+                entry.DescriptionOverride);
+            var updated = _entries.ToArray();
+            updated[index] = merged;
+            ValidateEntries(updated);
+            await PersistAsync(updated, _suppressedRepositoryKeys, ct).ConfigureAwait(false);
+            Volatile.Write(ref _entries, updated);
+        }
+        finally { _gate.Release(); }
+        NotifyUpdated();
+        return merged;
+    }
+
     /// <summary>
     /// 批量刷新单个仓库：遇到次级限流（Retry-After）时按建议秒数退避重试，最多 3 次；
     /// 主额度耗尽（rate_limited）不重试，直接把 reset 时间交给界面提示。
     /// </summary>
-    private async Task<AppDetail> FetchWithBackoffAsync(AppDetail entry, CancellationToken ct)
+    private async Task<AppDetail> FetchWithBackoffAsync(AppDetail entry, CancellationToken ct, bool forceRefresh = false)
     {
         var address = RepositoryAddress.Parse($"{entry.App.Owner}/{entry.App.Repo}");
         var attempts = 0;
@@ -389,7 +414,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         {
             try
             {
-                return await FetchAsync(address, entry.App.PrimaryCategory, ct, entry.PackagePolicy, false).ConfigureAwait(false);
+                return await FetchAsync(address, entry.App.PrimaryCategory, ct, entry.PackagePolicy, false, forceRefresh).ConfigureAwait(false);
             }
             catch (RepositoryCatalogException ex) when (ex.Code == "rate_limited_retry" && attempts < 3)
             {

@@ -23,12 +23,15 @@ public sealed class GitHubVersionProbe : IAppVersionProbe
         _database = database;
     }
 
-    public async Task<LatestVersionInfo?> ProbeAsync(string owner, string repository, CancellationToken ct = default)
+    public Task<LatestVersionInfo?> ProbeAsync(string owner, string repository, CancellationToken ct = default)
+        => ProbeAsync(owner, repository, forceRefresh: false, ct);
+
+    public async Task<LatestVersionInfo?> ProbeAsync(string owner, string repository, bool forceRefresh, CancellationToken ct = default)
     {
         if (!ValidSegment(owner) || !ValidSegment(repository)) return null;
         var key = $"{owner}/{repository}".ToLowerInvariant();
 
-        if (_database is not null)
+        if (!forceRefresh && _database is not null)
         {
             try
             {

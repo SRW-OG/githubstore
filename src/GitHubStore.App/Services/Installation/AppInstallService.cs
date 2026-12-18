@@ -30,12 +30,14 @@ public sealed class AppInstallService : IAppInstallService
     private readonly Func<string> _root;
     private readonly PackageCacheService _packageCache;
     private readonly Func<IReadOnlyList<RegisteredUninstaller>> _installedProgramsReader;
+    private readonly OperationLog? _operationLog;
 
     public AppInstallService(IDownloadService downloads, IManagedAppLauncher launcher, PreferencesService preferences,
         string dataDirectory, Func<InstallerProcessRequest, CancellationToken, Task<InstallerProcessResult>>? processRunner = null,
         Func<string>? installRootProvider = null, PackageCacheService? packageCache = null,
         Func<string?>? bsdtarProvider = null,
-        Func<IReadOnlyList<RegisteredUninstaller>>? installedProgramsReader = null)
+        Func<IReadOnlyList<RegisteredUninstaller>>? installedProgramsReader = null,
+        OperationLog? operationLog = null)
     {
         _downloads = downloads;
         _launcher = launcher;
@@ -43,6 +45,7 @@ public sealed class AppInstallService : IAppInstallService
         _dataDirectory = dataDirectory;
         _runner = processRunner ?? RunProcessAsync;
         _installedProgramsReader = installedProgramsReader ?? RegisteredUninstallService.ReadWindowsRegistrations;
+        _operationLog = operationLog;
         // Retained for constructor compatibility. A tar executable alone cannot provide a safe
         // pre-extraction contract for 7z entry types, links and expanded byte counts.
         _ = bsdtarProvider;
@@ -81,7 +84,8 @@ public sealed class AppInstallService : IAppInstallService
         string? downloadErrorCode = null;
         DownloadEngine? downloadEngine = null;
         int? installerExitCode = null;
-        AppInstallResult Fail(string code) => new(false, code, target, FilesMayRemain: externalStarted || committed,
+        string? exceptionType = null;
+        AppInstallResult BuildFailure(string code) => new(false, code, target, FilesMayRemain: externalStarted || committed,
             Diagnostic: new InstallDiagnostic
             {
                 OperationId = operationId, AppName = request?.App?.DisplayName ?? string.Empty,
@@ -91,6 +95,12 @@ public sealed class AppInstallService : IAppInstallService
                 ExternalInstallerStarted = externalStarted, ExternalInstallerFinished = externalFinished,
                 FilesMayRemain = externalStarted || committed, StartedAt = startedAt, FailedAt = DateTimeOffset.UtcNow,
             });
+        async Task<AppInstallResult> FailAsync(string code)
+        {
+            var failure = BuildFailure(code);
+            await LogInstallAsync(request, target, upgradeInstallId is not null, failure, exceptionType).ConfigureAwait(false);
+            return failure;
+        }
         try
         {
             ct.ThrowIfCancellationRequested();
@@ -111,12 +121,24 @@ public sealed class AppInstallService : IAppInstallService
             target = GetTargetDirectory(app);
             // 安装器应用内升级：允许覆盖已有安装，并沿用原安装 ID，让登记原地更新而不是被判为重复。
             var upgrade = !string.IsNullOrWhiteSpace(upgradeInstallId);
-            if (portable && Exists(target) && !upgrade) return Fail("install_target_exists");
+            InstallRecord? existingReceipt = null;
+            if (upgrade)
+            {
+                try { existingReceipt = await _launcher.GetAsync(upgradeInstallId!, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception) { existingReceipt = null; }
+                if (existingReceipt is not null && !string.IsNullOrWhiteSpace(existingReceipt.TargetDir))
+                {
+                    try { target = Path.TrimEndingDirectorySeparator(SafePath(existingReceipt.TargetDir)); }
+                    catch (InstallException) { /* 回退到默认目标目录 */ }
+                }
+            }
+            if (portable && Exists(target) && !upgrade) return await FailAsync("install_target_exists").ConfigureAwait(false);
             if (!upgrade && (await _launcher.ListAsync(ct).ConfigureAwait(false)).Any(x => x.AppId == app.Id
-                || string.Equals(x.InstallDirectory, target, StringComparison.OrdinalIgnoreCase))) return Fail("install_already_installed");
+                || string.Equals(x.InstallDirectory, target, StringComparison.OrdinalIgnoreCase))) return await FailAsync("install_already_installed").ConfigureAwait(false);
             // System tar cannot prove entry types, link targets and expanded sizes before
             // writing files. Fail closed before touching the cache or starting a download.
-            if (extension == ".7z") return Fail("install_7z_unsupported");
+            if (extension == ".7z") return await FailAsync("install_7z_unsupported").ConfigureAwait(false);
             // 缓存目录与安装目录必须互不包含，避免把安装产物当缓存清掉，反之亦然。
             await using var cacheLease = await _packageCache.AcquireAsync(ct).ConfigureAwait(false);
             var packageCache = cacheLease.Cache;
@@ -125,7 +147,7 @@ public sealed class AppInstallService : IAppInstallService
             Directory.CreateDirectory(cacheRoot);
             SafePath(cacheRoot);
             var package = packageCache.TryResolvePath(new Uri(asset.DownloadUrl), asset.Name);
-            if (package is null) return Fail("install_unsafe_path");
+            if (package is null) return await FailAsync("install_unsafe_path").ConfigureAwait(false);
             Directory.CreateDirectory(Path.GetDirectoryName(package)!);
             SafePath(package);
             packageDirectory = Path.GetDirectoryName(package)!;
@@ -154,10 +176,10 @@ public sealed class AppInstallService : IAppInstallService
                 downloadErrorCode = SafeDownloadErrorCode(downloaded.ErrorCode);
                 downloadEngine = downloaded.Engine;
                 ct.ThrowIfCancellationRequested();
-                if (!downloaded.Succeeded) return Fail(DownloadCode(downloaded.ErrorCode));
+                if (!downloaded.Succeeded) return await FailAsync(DownloadCode(downloaded.ErrorCode)).ConfigureAwait(false);
                 SafePath(package);
                 if (!File.Exists(package) || !string.Equals(downloaded.OutputPath, package, StringComparison.OrdinalIgnoreCase))
-                    return Fail("install_download_failed");
+                    return await FailAsync("install_download_failed").ConfigureAwait(false);
             }
             var hash = await VerifyDownloadAsync(package, asset, ct).ConfigureAwait(false);
             if (cached is null)
@@ -186,17 +208,18 @@ public sealed class AppInstallService : IAppInstallService
                 }
                 else File.Copy(package, Path.Combine(stage, asset.Name), overwrite: false);
                 Report(AppInstallPhase.Verifying);
-                relative = await SelectExecutableAsync(stage, app, chooseExecutable, ct, request.PackagePolicy?.ExecutableRelativePath).ConfigureAwait(false);
+                relative = await SelectExecutableAsync(stage, app, chooseExecutable, ct, request.PackagePolicy?.ExecutableRelativePath,
+                    DeriveRelativeExecutable(existingReceipt)).ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
                 SafePath(target);
-                if (Exists(target)) return Fail("install_target_exists");
+                if (Exists(target)) return await FailAsync("install_target_exists").ConfigureAwait(false);
                 Directory.Move(stage, target);
                 stage = null;
                 committed = true;
             }
             else
             {
-                if (extension == ".exe" && !IsExecutable(package)) return Fail("install_executable_invalid");
+                if (extension == ".exe" && !IsExecutable(package)) return await FailAsync("install_executable_invalid").ConfigureAwait(false);
                 // The installer owns its destination; pre-creating our suggested root can
                 // fail on C:\ even when the wizard installs successfully under the user's profile.
                 ct.ThrowIfCancellationRequested();
@@ -247,8 +270,8 @@ public sealed class AppInstallService : IAppInstallService
                 installerExitCode = result.ExitCode;
                 externalFinished = true;
                 ct.ThrowIfCancellationRequested();
-                if (result.ExitCode is 1602 or 1223) return Fail("install_installer_cancelled");
-                if (result.ExitCode is not (0 or 3010)) return Fail("install_installer_failed");
+                if (result.ExitCode is 1602 or 1223) return await FailAsync("install_installer_cancelled").ConfigureAwait(false);
+                if (result.ExitCode is not (0 or 3010)) return await FailAsync("install_installer_failed").ConfigureAwait(false);
                 restart = result.ExitCode == 3010;
                 Report(AppInstallPhase.Verifying);
                 var registeredDirectory = FindInstalledDirectory(app, installedBefore, ReadInstalledPrograms());
@@ -257,11 +280,12 @@ public sealed class AppInstallService : IAppInstallService
                 // paths or adopt downloaded cache files as an installed application.
                 SafePath(target);
                 EnsureCacheIsolation(target, cacheRoot);
-                if (!Directory.Exists(target)) return Fail("install_target_not_honored");
-                relative = await SelectExecutableAsync(target, app, chooseExecutable, ct, request.PackagePolicy?.ExecutableRelativePath).ConfigureAwait(false);
+                if (!Directory.Exists(target)) return await FailAsync("install_target_not_honored").ConfigureAwait(false);
+                relative = await SelectExecutableAsync(target, app, chooseExecutable, ct, request.PackagePolicy?.ExecutableRelativePath,
+                    DeriveRelativeExecutable(existingReceipt)).ConfigureAwait(false);
             }
             var executable = SafePath(Path.Combine(target, relative));
-            if (!IsExecutable(executable)) return Fail("install_executable_invalid");
+            if (!IsExecutable(executable)) return await FailAsync("install_executable_invalid").ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             Report(AppInstallPhase.Registering);
             var now = DateTimeOffset.UtcNow;
@@ -283,22 +307,24 @@ public sealed class AppInstallService : IAppInstallService
                 // 不是从别处“发现”或猜出来的卸载命令。第三方安装程序不会写入此字段。
                 ProductCode = productCode,
                 Fingerprint = new Fingerprint { AppId = app.Id, AssetSha256 = hash }, TrustLevel = TrustLevel.Unverified,
-                InstalledAt = now, UpdatedAt = now, State = InstallState.Done,
+                InstalledAt = existingReceipt?.InstalledAt ?? now, UpdatedAt = now, State = InstallState.Done,
             };
             try { await _launcher.RegisterCompletedInstallAsync(receipt, app.DisplayName, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
-            catch (Exception) { return Fail("install_registration_failed"); }
+            catch (Exception ex) { exceptionType = ex.GetType().Name; return await FailAsync("install_registration_failed").ConfigureAwait(false); }
             Report(AppInstallPhase.Completed, 100);
-            return new(true, TargetDirectory: target, ExecutablePath: executable, RequiresRestart: restart);
+            var success = new AppInstallResult(true, TargetDirectory: target, ExecutablePath: executable, RequiresRestart: restart);
+            await LogInstallAsync(request, target, upgrade, success, null).ConfigureAwait(false);
+            return success;
         }
-        catch (OperationCanceledException) { return Fail(externalStarted && !externalFinished ? "install_installer_cancelled" : "install_cancelled"); }
-        catch (InstallException ex) { return Fail(ex.Code); }
+        catch (OperationCanceledException ex) { exceptionType = ex.GetType().Name; return await FailAsync(externalStarted && !externalFinished ? "install_installer_cancelled" : "install_cancelled").ConfigureAwait(false); }
+        catch (InstallException ex) { exceptionType = ex.GetType().Name; return await FailAsync(ex.Code).ConfigureAwait(false); }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
-        { return Fail("install_installer_cancelled"); }
-        catch (InvalidDataException) { return Fail("install_invalid_archive"); }
-        catch (UnauthorizedAccessException) { return Fail("install_access_denied"); }
-        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { return Fail("install_io_failed"); }
-        catch (Exception) { return Fail(externalStarted ? "install_installer_failed" : "install_failed"); }
+        { exceptionType = ex.GetType().Name; return await FailAsync("install_installer_cancelled").ConfigureAwait(false); }
+        catch (InvalidDataException ex) { exceptionType = ex.GetType().Name; return await FailAsync("install_invalid_archive").ConfigureAwait(false); }
+        catch (UnauthorizedAccessException ex) { exceptionType = ex.GetType().Name; return await FailAsync("install_access_denied").ConfigureAwait(false); }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException) { exceptionType = ex.GetType().Name; return await FailAsync("install_io_failed").ConfigureAwait(false); }
+        catch (Exception ex) { exceptionType = ex.GetType().Name; return await FailAsync(externalStarted ? "install_installer_failed" : "install_failed").ConfigureAwait(false); }
         finally
         {
             // Retain committed portable targets on registration failure/cancel and report FilesMayRemain.
@@ -360,14 +386,18 @@ public sealed class AppInstallService : IAppInstallService
     private static string? FindInstalledDirectory(CatalogApp app, IReadOnlyList<RegisteredUninstaller> before,
         IReadOnlyList<RegisteredUninstaller> after)
     {
-        static string Name(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
-        var displayName = Name(app.DisplayName);
-        var repo = Name(app.Repo);
-        var matches = after.Where(item =>
+        var displayName = RegisteredUninstallService.NormalizeName(app.DisplayName);
+        var repo = RegisteredUninstallService.NormalizeName(app.Repo);
+        var exactMatches = after.Where(item =>
         {
-            var name = Name(item.DisplayName);
+            var name = RegisteredUninstallService.NormalizeName(item.DisplayName);
             return name.Length > 0 && (name == displayName || name == repo);
         }).ToArray();
+        // 精确名称优先；若无精确匹配，再允许剥离末尾纯版本后缀（如 Inno 中文“nekodrop 版本 2.7.6”）。
+        var matches = exactMatches.Length > 0
+            ? exactMatches
+            : after.Where(item => RegisteredUninstallService.MatchesDisplayName(item.DisplayName, app.DisplayName)
+                || RegisteredUninstallService.MatchesDisplayName(item.DisplayName, app.Repo)).ToArray();
         // Record equality includes key, location, command and product code. A changed
         // registration under the same key is evidence just like a newly added key.
         var previous = before.ToHashSet();
@@ -375,11 +405,56 @@ public sealed class AppInstallService : IAppInstallService
         var candidates = changed.Length > 0 ? changed : matches;
         if (candidates.Length > 1) throw new InstallException("install_target_not_honored");
         if (candidates.Length == 0) return null;
-        var location = candidates[0].InstallLocation;
+        var location = RegisteredUninstallService.NormalizeInstallLocation(candidates[0].InstallLocation);
         // A matching registration without a location must not silently adopt an
         // unrelated pre-existing suggested directory.
         if (string.IsNullOrWhiteSpace(location)) throw new InstallException("install_target_not_honored");
         return location;
+    }
+
+    private Task LogInstallAsync(AppInstallRequest? request, string? target, bool isUpgrade,
+        AppInstallResult result, string? exceptionType)
+    {
+        if (_operationLog is null) return Task.CompletedTask;
+        var action = isUpgrade
+            ? (result.Succeeded ? OperationLog.ActionUpgrade : OperationLog.ActionUpgradeFailed)
+            : (result.Succeeded ? OperationLog.ActionInstall : OperationLog.ActionInstallFailed);
+        var parts = new List<string>(6);
+        if (request?.Asset?.Name is { Length: > 0 } assetName) parts.Add("asset=" + assetName);
+        if (result.Diagnostic is { } diag)
+        {
+            parts.Add("phase=" + diag.Phase);
+            if (diag.DownloadEngine is { } engine) parts.Add("engine=" + engine);
+            if (diag.DownloadErrorCode is { Length: > 0 } dlErr) parts.Add("downloadError=" + dlErr);
+            if (diag.InstallerExitCode is { } exitCode) parts.Add("exitCode=" + exitCode);
+            if (diag.FilesMayRemain) parts.Add("filesMayRemain=true");
+        }
+        if (exceptionType is { Length: > 0 }) parts.Add("exception=" + exceptionType);
+        return _operationLog.AppendAsync(new OperationLogEntry
+        {
+            Timestamp = DateTimeOffset.UtcNow,
+            Action = action,
+            DisplayName = request?.App?.DisplayName ?? string.Empty,
+            Publisher = request?.App?.Owner,
+            Version = request?.Release?.TagName,
+            Path = result.TargetDirectory ?? target,
+            Outcome = result.Succeeded ? "succeeded" : (result.ErrorCode ?? "install_failed"),
+            Detail = parts.Count > 0 ? string.Join("; ", parts) : null,
+        });
+    }
+
+    /// <summary>升级已有安装时派生旧登记里的入口相对路径，供多可执行文件目录自动沿用。</summary>
+    private static string? DeriveRelativeExecutable(InstallRecord? receipt)
+    {
+        if (receipt is null || string.IsNullOrWhiteSpace(receipt.ExePath) || string.IsNullOrWhiteSpace(receipt.TargetDir))
+            return null;
+        string relative;
+        try { relative = Path.GetRelativePath(receipt.TargetDir, receipt.ExePath); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { return null; }
+        var parts = relative.Replace('\\', '/').Split('/');
+        if (parts.Length == 0 || parts.Any(part => !SafeSegment(part))) return null;
+        if (!Path.GetExtension(relative).Equals(".exe", StringComparison.OrdinalIgnoreCase)) return null;
+        return Path.Combine(parts);
     }
 
     private static void EnsureCacheIsolation(string target, string cacheRoot)
@@ -493,7 +568,7 @@ public sealed class AppInstallService : IAppInstallService
 
     private static async Task<string> SelectExecutableAsync(string directory, CatalogApp app,
         Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? choose, CancellationToken ct,
-        string? configuredRelativePath = null)
+        string? configuredRelativePath = null, string? preferredRelativePath = null)
     {
         if (configuredRelativePath is not null)
         {
@@ -506,6 +581,12 @@ public sealed class AppInstallService : IAppInstallService
             if (!File.Exists(configured)) throw new InstallException("install_executable_missing");
             if (!IsExecutable(configured)) throw new InstallException("install_executable_invalid");
             return Path.Combine(parts);
+        }
+        if (preferredRelativePath is not null)
+        {
+            ct.ThrowIfCancellationRequested();
+            var preferred = SafePath(Path.Combine(directory, preferredRelativePath));
+            if (File.Exists(preferred) && IsExecutable(preferred)) return preferredRelativePath;
         }
         var candidates = new List<string>();
         var pending = new Stack<string>();

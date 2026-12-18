@@ -9,15 +9,18 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
     private readonly ManagedAppRemovalService _removal;
     private readonly RegisteredUninstallService _registered;
     private readonly BundledUninstallerService _bundled;
+    private readonly OperationLog? _operationLog;
 
     public ManagedInstalledProgramService(IManagedAppLauncher launcher, ManagedAppRemovalService? removal = null,
-        RegisteredUninstallService? registered = null, BundledUninstallerService? bundled = null)
+        RegisteredUninstallService? registered = null, BundledUninstallerService? bundled = null,
+        OperationLog? operationLog = null)
     {
         ArgumentNullException.ThrowIfNull(launcher);
         _launcher = launcher;
         _removal = removal ?? new ManagedAppRemovalService(launcher);
         _registered = registered ?? new RegisteredUninstallService(launcher);
         _bundled = bundled ?? new BundledUninstallerService(launcher);
+        _operationLog = operationLog;
     }
 
     public async Task<IReadOnlyList<InstalledProgram>> ScanAsync(CancellationToken ct = default)
@@ -146,24 +149,59 @@ public sealed class ManagedInstalledProgramService : IInstalledProgramService
         try
         {
             var receipt = await _launcher.GetAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
+            UninstallLaunchResult outcome;
             // Re-read both the receipt and Windows registration. Never run a command provided by the UI snapshot.
             if (receipt is not null && !StoreOwnedInstallation.OwnsExtractedFiles(receipt))
             {
                 var registered = await _registered.UninstallAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
                 if (registered.ErrorCode is not (UninstallErrorCodes.NoUninstallString
-                    or UninstallErrorCodes.InvalidUninstallCommand)) return registered;
-                // Setup installers usually leave their own uninstaller in the application directory.
-                // Use it only after the Windows registration path found no usable command.
-                var bundled = await _bundled.UninstallAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
-                return bundled.ErrorCode == UninstallErrorCodes.NoUninstallString ? registered : bundled;
+                    or UninstallErrorCodes.InvalidUninstallCommand)) outcome = registered;
+                else
+                {
+                    // Setup installers usually leave their own uninstaller in the application directory.
+                    // Use it only after the Windows registration path found no usable command.
+                    var bundled = await _bundled.UninstallAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
+                    outcome = bundled.ErrorCode == UninstallErrorCodes.NoUninstallString ? registered : bundled;
+                }
             }
-            if (!program.StoreManagedRemoval)
-                return UninstallLaunchResult.Failure(UninstallErrorCodes.NoUninstallString);
-            var result = await _removal.RemoveAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
-            return result.Removed ? UninstallLaunchResult.Removed()
-                : UninstallLaunchResult.Failure(result.ErrorCode ?? UninstallErrorCodes.RemovalFailed);
+            else if (!program.StoreManagedRemoval)
+            {
+                outcome = UninstallLaunchResult.Failure(UninstallErrorCodes.NoUninstallString);
+            }
+            else
+            {
+                var result = await _removal.RemoveAsync(program.SourceKeyPath, ct).ConfigureAwait(false);
+                outcome = result.Removed ? UninstallLaunchResult.Removed()
+                    : UninstallLaunchResult.Failure(result.ErrorCode ?? UninstallErrorCodes.RemovalFailed);
+            }
+            await LogUninstallAsync(program, outcome).ConfigureAwait(false);
+            return outcome;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (Exception) { return UninstallLaunchResult.Failure(UninstallErrorCodes.RemovalFailed); }
+        catch (Exception ex)
+        {
+            var failed = UninstallLaunchResult.Failure(UninstallErrorCodes.RemovalFailed);
+            await LogUninstallAsync(program, failed, ex.GetType().Name).ConfigureAwait(false);
+            return failed;
+        }
+    }
+
+    private Task LogUninstallAsync(InstalledProgram program, UninstallLaunchResult result, string? exceptionType = null)
+    {
+        if (_operationLog is null) return Task.CompletedTask;
+        var detail = exceptionType is not null
+            ? $"kind={result.Kind}; exception={exceptionType}"
+            : $"kind={result.Kind}";
+        return _operationLog.AppendAsync(new OperationLogEntry
+        {
+            Timestamp = DateTimeOffset.UtcNow,
+            Action = result.Started ? OperationLog.ActionUninstall : OperationLog.ActionUninstallFailed,
+            DisplayName = program.DisplayName,
+            Publisher = program.Publisher,
+            Version = program.DisplayVersion,
+            Path = program.InstallLocation,
+            Outcome = result.Started ? "started" : (result.ErrorCode ?? UninstallErrorCodes.RemovalFailed),
+            Detail = detail,
+        });
     }
 }

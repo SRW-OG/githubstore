@@ -58,6 +58,7 @@ public static class ServiceRegistration
         services.AddSingleton<IAppVersionProbe>(sp => new GitHubVersionProbe(
             sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<ICatalogDatabase>()));
         services.AddSingleton<ICatalogService>(sp => sp.GetRequiredService<GitHubCatalogService>());
+        services.AddSingleton<ICatalogAppRefresher>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<ISearchService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<IRepositoryCatalogService>(sp => sp.GetRequiredService<GitHubCatalogService>());
         services.AddSingleton<WindowsRuntimeInfo>();
@@ -73,19 +74,24 @@ public static class ServiceRegistration
         services.AddSingleton<IAppInstallService>(sp => new GitHubStore.App.Services.Installation.AppInstallService(
             sp.GetRequiredService<IDownloadService>(), sp.GetRequiredService<IManagedAppLauncher>(),
             sp.GetRequiredService<PreferencesService>(), DataDirectory,
-            packageCache: sp.GetRequiredService<PackageCacheService>()));
+            packageCache: sp.GetRequiredService<PackageCacheService>(),
+            operationLog: sp.GetRequiredService<OperationLog>()));
         services.AddSingleton<InstallationViewModel>();
         services.AddSingleton<WindowController>();
         services.AddSingleton(new OperationLog(DataDirectory));
         // 移除服务由本服务在内部构造：它需要安装根目录校验删除目标，而启动器是同一个单例。
         services.AddSingleton<IInstalledProgramService>(sp =>
-            new ManagedInstalledProgramService(sp.GetRequiredService<IManagedAppLauncher>()));
+            new ManagedInstalledProgramService(sp.GetRequiredService<IManagedAppLauncher>(),
+                operationLog: sp.GetRequiredService<OperationLog>()));
         // 绿色安装的升级/回滚服务：只处理本程序解包出来的安装，安装器类应用由各自的安装器负责。
         services.AddSingleton(sp => new GitHubStore.App.Services.Installation.PortableUpgradeService(
             sp.GetRequiredService<IDownloadService>(), sp.GetRequiredService<IManagedAppLauncher>(),
             sp.GetRequiredService<PreferencesService>(), DataDirectory,
             packageCache: sp.GetRequiredService<PackageCacheService>(),
-            catalog: sp.GetRequiredService<ICatalogService>()));
+            catalog: sp.GetRequiredService<ICatalogService>(),
+            versionProbe: sp.GetRequiredService<IAppVersionProbe>(),
+            catalogRefresher: sp.GetRequiredService<ICatalogAppRefresher>(),
+            operationLog: sp.GetRequiredService<OperationLog>()));
         services.AddSingleton<IToolManager>(_ => new ManagedToolManager(DataDirectory,
             new BundledToolPackageSource(typeof(ServiceRegistration).Assembly, "GitHubStore.Tools.tools.manifest.json"),
             WindowsSystemToolLocator.ResolveWingetAsync));
