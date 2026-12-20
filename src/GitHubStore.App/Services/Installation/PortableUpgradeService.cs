@@ -699,31 +699,49 @@ public sealed class PortableUpgradeService
         Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null,
         CancellationToken ct = default, bool allowDowngrade = false)
     {
-        if (ct.IsCancellationRequested) return new(false, PortableUpgradeErrorCodes.Cancelled);
-        if (!await _gate.WaitAsync(0).ConfigureAwait(false)) return new(false, PortableUpgradeErrorCodes.Busy);
+        if (ct.IsCancellationRequested)
+        {
+            var cancelled = new PortableUpgradeResult(false, PortableUpgradeErrorCodes.Cancelled, request?.InstallId);
+            await LogUpgradeAsync(request, null, allowDowngrade, cancelled, PortableUpgradePhase.Preparing, null, null, null).ConfigureAwait(false);
+            return cancelled;
+        }
+        if (!await _gate.WaitAsync(0).ConfigureAwait(false))
+        {
+            var busy = new PortableUpgradeResult(false, PortableUpgradeErrorCodes.Busy, request?.InstallId);
+            await LogUpgradeAsync(request, null, allowDowngrade, busy, PortableUpgradePhase.Preparing, null, null, null).ConfigureAwait(false);
+            return busy;
+        }
         string? stage = null, target = null, root = null;
         var operationId = NewOperationSuffix();
         var backupStarted = false;
         PortableUpgradeJournal? journal = null;
+        var lastPhase = PortableUpgradePhase.Preparing;
+        string? downloadErrorCode = null;
+        DownloadEngine? downloadEngine = null;
+        void ReportPhase(PortableUpgradePhase phase, double? percent = null)
+        {
+            lastPhase = phase;
+            Report(progress, phase, percent);
+        }
         try
         {
             ct.ThrowIfCancellationRequested();
-            Report(progress, PortableUpgradePhase.Preparing);
+            ReportPhase(PortableUpgradePhase.Preparing);
             ValidateRequest(request);
             root = ResolveRoot();
             InstallRecord? receipt;
             try { receipt = await _launcher.GetAsync(request.InstallId, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception) { return new(false, PortableUpgradeErrorCodes.ScanFailed, request.InstallId); }
+            catch (Exception ex) { return await FailAsync(PortableUpgradeErrorCodes.ScanFailed, ex).ConfigureAwait(false); }
             // 读不到登记原文就无法证明文件所有权：既不更新，也不删除任何东西。
-            if (receipt is null) return new(false, PortableUpgradeErrorCodes.InstallationNotFound, request.InstallId);
-            if (receipt.AppId != request.App.Id) return new(false, PortableUpgradeErrorCodes.IdentityMismatch, request.InstallId);
+            if (receipt is null) return await FailAsync(PortableUpgradeErrorCodes.InstallationNotFound).ConfigureAwait(false);
+            if (receipt.AppId != request.App.Id) return await FailAsync(PortableUpgradeErrorCodes.IdentityMismatch).ConfigureAwait(false);
             // 只有本程序自己解包的便携/绿色安装才允许整目录替换。
             if (!StoreOwnedInstallation.OwnsExtractedFiles(receipt))
-                return new(false, PortableUpgradeErrorCodes.NotPortable, request.InstallId);
+                return await FailAsync(PortableUpgradeErrorCodes.NotPortable).ConfigureAwait(false);
             target = ValidateTarget(receipt, root);
             if (ResolveExistingExecutable(receipt, target) is null || !Directory.Exists(target))
-                return new(false, PortableUpgradeErrorCodes.TargetMissing, request.InstallId, target);
+                return await FailAsync(PortableUpgradeErrorCodes.TargetMissing).ConfigureAwait(false);
             // 存在未完成的 journal 时绝不开新更新：写 journal 会覆盖上一次的恢复依据，
             // 把一次本可自愈的更新变成不可恢复的现场。必须先恢复收尾。
             // 例外：已提交（Completed）的残留只是没删掉的元数据，文件与登记都已是新版本，
@@ -739,18 +757,18 @@ public sealed class PortableUpgradeService
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception) { leftover = null; }
                 if (leftover is null || !leftover.Completed)
-                    return new(false, PortableUpgradeErrorCodes.PendingJournal, request.InstallId, target);
+                    return await FailAsync(PortableUpgradeErrorCodes.PendingJournal).ConfigureAwait(false);
                 await DeleteMetadataAsync(GetJournalPath(request.InstallId), CancellationToken.None).ConfigureAwait(false);
             }
             // 库策略要求保留的文件，本服务没法在用新目录整体替换的同时保住它们。
             // 明确拒绝并说清原因，绝不默默丢掉用户配置。
             if (request.PreservePaths.Count > 0)
-                return new(false, PortableUpgradeErrorCodes.PreservePathsUnsupported, request.InstallId, target);
+                return await FailAsync(PortableUpgradeErrorCodes.PreservePathsUnsupported).ConfigureAwait(false);
 
             var relation = VersionComparer.Relate(receipt.Version, request.Release.TagName);
             if (relation == VersionRelation.Older && !allowDowngrade)
-                return new(false, PortableUpgradeErrorCodes.NotAnUpgrade, request.InstallId, target);
-            if (relation == VersionRelation.Same) return new(false, PortableUpgradeErrorCodes.AlreadyCurrent, request.InstallId, target);
+                return await FailAsync(PortableUpgradeErrorCodes.NotAnUpgrade).ConfigureAwait(false);
+            if (relation == VersionRelation.Same) return await FailAsync(PortableUpgradeErrorCodes.AlreadyCurrent).ConfigureAwait(false);
             // relation == Different：没有任何证据说明候选不是新版。按用户显式发起的更新继续，
             // 但结论只记事实——界面不得把它说成“确认有新版”。
             await CheckpointAsync(PortableUpgradePhase.Preparing, ct).ConfigureAwait(false);
@@ -762,16 +780,20 @@ public sealed class PortableUpgradeService
             var packageCache = cacheLease.Cache;
             var cacheRoot = SafePath(packageCache.Root);
             if (PathsOverlap(cacheRoot, target) || PathsOverlap(cacheRoot, root))
-                return new(false, PortableUpgradeErrorCodes.UnsafePath, request.InstallId, target);
+                return await FailAsync(PortableUpgradeErrorCodes.UnsafePath).ConfigureAwait(false);
             Directory.CreateDirectory(cacheRoot);
             SafePath(cacheRoot);
             var package = packageCache.TryResolvePath(new Uri(request.Asset.DownloadUrl), request.Asset.Name);
-            if (package is null) return new(false, PortableUpgradeErrorCodes.UnsafePath, request.InstallId, target);
+            if (package is null) return await FailAsync(PortableUpgradeErrorCodes.UnsafePath).ConfigureAwait(false);
             Directory.CreateDirectory(Path.GetDirectoryName(package)!);
             SafePath(package);
             var cached = await packageCache.FindVerifiedAsync(new Uri(request.Asset.DownloadUrl), request.Asset.Name,
                 request.Asset.Size > 0 ? request.Asset.Size : null, request.Asset.Digest, ct).ConfigureAwait(false);
-            if (cached is not null) Report(progress, PortableUpgradePhase.Downloading, 100);
+            if (cached is not null)
+            {
+                downloadEngine = snapshot.DownloadEngine;
+                ReportPhase(PortableUpgradePhase.Downloading, 100);
+            }
             else
             {
                 await packageCache.PrepareDownloadAsync(new Uri(request.Asset.DownloadUrl), request.Asset.Name, ct).ConfigureAwait(false);
@@ -781,17 +803,19 @@ public sealed class PortableUpgradeService
                     ExpectedSize = request.Asset.Size > 0 ? request.Asset.Size : null, ExpectedSha256 = request.Asset.Digest,
                     Engine = snapshot.DownloadEngine, UseAccelerator = snapshot.UseAccelerator,
                 };
-                Report(progress, PortableUpgradePhase.Downloading);
+                ReportPhase(PortableUpgradePhase.Downloading);
                 var downloadProgress = new InlineProgress<DownloadProgress>(
-                    p => Report(progress, PortableUpgradePhase.Downloading, p.Total > 0 ? p.Fraction * 100 : null));
+                    p => ReportPhase(PortableUpgradePhase.Downloading, p.Total > 0 ? p.Fraction * 100 : null));
                 var downloaded = _downloads is ConfiguredDownloadService configured
                     ? await configured.DownloadWithSnapshotAsync(downloadRequest, snapshot, downloadProgress, ct).ConfigureAwait(false)
                     : await _downloads.DownloadAsync(downloadRequest, downloadProgress, ct).ConfigureAwait(false);
+                downloadErrorCode = SafeDownloadErrorCode(downloaded.ErrorCode);
+                downloadEngine = downloaded.Engine;
                 ct.ThrowIfCancellationRequested();
-                if (!downloaded.Succeeded) return new(false, DownloadCode(downloaded.ErrorCode), request.InstallId, target);
+                if (!downloaded.Succeeded) return await FailAsync(DownloadCode(downloaded.ErrorCode)).ConfigureAwait(false);
                 SafePath(package);
                 if (!File.Exists(package) || !string.Equals(downloaded.OutputPath, package, StringComparison.OrdinalIgnoreCase))
-                    return new(false, PortableUpgradeErrorCodes.DownloadFailed, request.InstallId, target);
+                    return await FailAsync(PortableUpgradeErrorCodes.DownloadFailed).ConfigureAwait(false);
             }
             var hash = await VerifyDownloadAsync(package, request.Asset, ct).ConfigureAwait(false);
             if (cached is null)
@@ -811,7 +835,7 @@ public sealed class PortableUpgradeService
             SafePath(stage);
             if (extension == ".zip")
             {
-                Report(progress, PortableUpgradePhase.Extracting);
+                ReportPhase(PortableUpgradePhase.Extracting);
                 await ExtractAsync(package, stage, ct).ConfigureAwait(false);
             }
             else
@@ -824,7 +848,7 @@ public sealed class PortableUpgradeService
             }
             await CheckpointAsync(PortableUpgradePhase.Extracting, ct).ConfigureAwait(false);
 
-            Report(progress, PortableUpgradePhase.Verifying);
+            ReportPhase(PortableUpgradePhase.Verifying);
             var relative = await SelectExecutableAsync(stage, request, receipt, chooseExecutable, ct).ConfigureAwait(false);
             var stagedExecutable = SafePath(Path.Combine(stage, relative));
             if (!File.Exists(stagedExecutable) || !IsExecutable(stagedExecutable))
@@ -841,14 +865,15 @@ public sealed class PortableUpgradeService
                 StageDir = stage, StartedAt = DateTimeOffset.UtcNow, PreviousReceipt = receipt,
                 PreviousDisplayName = displayName,
             };
+            lastPhase = PortableUpgradePhase.Journaling;
             await WriteMetadataAsync(GetJournalPath(request.InstallId), journal, ct).ConfigureAwait(false);
             await CheckpointAsync(PortableUpgradePhase.Journaling, ct).ConfigureAwait(false);
 
-            Report(progress, PortableUpgradePhase.BackingUp);
+            ReportPhase(PortableUpgradePhase.BackingUp);
             backupStarted = true;
             Directory.Move(target, journal.BackupDir);
             await CheckpointAsync(PortableUpgradePhase.BackingUp, ct).ConfigureAwait(false);
-            Report(progress, PortableUpgradePhase.Swapping);
+            ReportPhase(PortableUpgradePhase.Swapping);
             Directory.Move(stage, target);
             stage = null;
             await CheckpointAsync(PortableUpgradePhase.Swapping, ct).ConfigureAwait(false);
@@ -858,7 +883,7 @@ public sealed class PortableUpgradeService
             if (!Directory.Exists(target) || !File.Exists(executable) || !IsExecutable(executable))
                 return await FailAsync(PortableUpgradeErrorCodes.ExecutableInvalid).ConfigureAwait(false);
 
-            Report(progress, PortableUpgradePhase.Registering);
+            ReportPhase(PortableUpgradePhase.Registering);
             // 检查点刻意在写登记<em>之前</em>：此处被打断时磁盘上是“新文件 + 旧登记 + 未提交 journal”，
             // 三者互相自洽，恢复流程可以把它们一起换回旧版本。
             await CheckpointAsync(PortableUpgradePhase.Registering, ct).ConfigureAwait(false);
@@ -868,7 +893,7 @@ public sealed class PortableUpgradeService
                     displayName, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (Exception) { return await FailAsync(PortableUpgradeErrorCodes.RegistrationFailed).ConfigureAwait(false); }
+            catch (Exception ex) { return await FailAsync(PortableUpgradeErrorCodes.RegistrationFailed, ex).ConfigureAwait(false); }
 
             // 登记写入成功之后才算“已提交”：先把提交标记落盘，成功后才不再还原。
             // 顺序不能颠倒——若在写登记前就提交，崩溃会留下“新文件 + 已提交”这种无法自愈的状态；
@@ -896,13 +921,13 @@ public sealed class PortableUpgradeService
             if (!TryDeleteOwnedName(journal.BackupDir, BackupPrefix, request.InstallId, root))
                 filesMayRemain = true;
             await DeleteMetadataAsync(GetJournalPath(request.InstallId), CancellationToken.None).ConfigureAwait(false);
-            Report(progress, PortableUpgradePhase.Completed, 100);
+            ReportPhase(PortableUpgradePhase.Completed, 100);
             var succeeded = new PortableUpgradeResult(true, InstallId: request.InstallId, TargetDirectory: target, ExecutablePath: executable,
                 DisplayVersion: request.Release.TagName,
                 // journal 没能删掉（提交标记已落盘）时不算残留文件，只是留了一份可忽略的元数据；
                 // 真正可能残留的是删不掉的旧版本目录。
                 FilesMayRemain: filesMayRemain || !committed);
-            await LogUpgradeAsync(request, target, allowDowngrade, succeeded, null).ConfigureAwait(false);
+            await LogUpgradeAsync(request, target, allowDowngrade, succeeded, lastPhase, downloadEngine, null, null).ConfigureAwait(false);
             return succeeded;
         }
         catch (PortableUpgradeSimulatedCrashException)
@@ -949,21 +974,25 @@ public sealed class PortableUpgradeService
             }
             var filesMayRemain = backupStarted && !restored;
             var failed = new PortableUpgradeResult(false, backupStarted && !restored ? PortableUpgradeErrorCodes.RollbackFailed : code,
-                request.InstallId, target, FilesRestored: restored, FilesMayRemain: filesMayRemain);
-            await LogUpgradeAsync(request, target, allowDowngrade, failed, exception).ConfigureAwait(false);
+                request?.InstallId, target, FilesRestored: restored, FilesMayRemain: filesMayRemain);
+            await LogUpgradeAsync(request, target, allowDowngrade, failed, lastPhase, downloadEngine, downloadErrorCode, exception).ConfigureAwait(false);
             return failed;
         }
     }
 
     private Task LogUpgradeAsync(PortableUpgradeRequest? request, string? target, bool isRollback,
-        PortableUpgradeResult result, Exception? exception)
+        PortableUpgradeResult result, PortableUpgradePhase phase, DownloadEngine? downloadEngine,
+        string? downloadErrorCode, Exception? exception)
     {
         if (_operationLog is null) return Task.CompletedTask;
         var action = isRollback
             ? (result.Succeeded ? OperationLog.ActionRollback : OperationLog.ActionRollbackFailed)
             : (result.Succeeded ? OperationLog.ActionUpgrade : OperationLog.ActionUpgradeFailed);
-        var parts = new List<string>(4);
+        var parts = new List<string>(7);
         if (request?.Asset?.Name is { Length: > 0 } assetName) parts.Add("asset=" + assetName);
+        parts.Add("phase=" + phase);
+        if (downloadEngine is { } engine) parts.Add("engine=" + engine);
+        if (downloadErrorCode is { Length: > 0 }) parts.Add("downloadError=" + downloadErrorCode);
         if (result.FilesRestored) parts.Add("filesRestored=true");
         if (result.FilesMayRemain) parts.Add("filesMayRemain=true");
         if (exception is not null) parts.Add("exception=" + exception.GetType().Name);
@@ -979,6 +1008,20 @@ public sealed class PortableUpgradeService
             Detail = parts.Count > 0 ? string.Join("; ", parts) : null,
         });
     }
+
+    private static string? SafeDownloadErrorCode(string? code) => code switch
+    {
+        null => null,
+        DownloadErrorCodes.NoTargetDirectory or DownloadErrorCodes.TargetNotWritable
+            or DownloadErrorCodes.UnsupportedSource or DownloadErrorCodes.NetworkError
+            or DownloadErrorCodes.HttpStatusError or DownloadErrorCodes.Cancelled
+            or DownloadErrorCodes.Aria2NotConfigured or DownloadErrorCodes.Aria2NotFound
+            or DownloadErrorCodes.Aria2Failed or DownloadErrorCodes.Aria2TimedOut
+            or DownloadErrorCodes.InvalidPeerSource or DownloadErrorCodes.PeerNotSupported
+            or DownloadErrorCodes.InvalidResponse or DownloadErrorCodes.LengthMismatch
+            or DownloadErrorCodes.ChecksumMismatch or DownloadErrorCodes.InvalidVerification => code,
+        _ => "download_failed",
+    };
 
     /// <summary>
     /// 启动恢复：把每一条遗留 journal 对应的备份换回原位，并写回旧登记。可在应用启动时直接调用。

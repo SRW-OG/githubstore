@@ -751,6 +751,13 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                 StatusMessage = Text.Format("InstalledUpdateApplied", program.DisplayName, result.DisplayVersion ?? candidate.CandidateVersion);
                 return true;
             }
+            if (result.ErrorCode == GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.Cancelled)
+            {
+                StatusMessage = Text["InstallCancelled"];
+                ErrorMessage = string.Empty;
+                return false;
+            }
+            StatusMessage = string.Empty;
             ErrorMessage = MapUpdateError(result);
             return false;
         }
@@ -801,6 +808,25 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                 => Text["InstalledUpdateNotAnUpgrade"],
             GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.PendingJournal
                 => Text["InstalledUpdatePendingRecovery"],
+            GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.DownloadFailed
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.ChecksumMismatch
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.LengthMismatch
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.InvalidDigest
+                => Text["InstalledUpdateDownloadFailed"],
+            GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.TargetMissing
+                => Text["InstalledUpdateTargetMissing"],
+            GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.AccessDenied
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.IoFailed
+                => Text["InstalledUpdateAccessDenied"],
+            GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.InvalidArchive
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.ArchiveLimit
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.UnsafeArchive
+                => Text["InstalledUpdateInvalidArchive"],
+            GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.ExecutableMissing
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.ExecutableInvalid
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.ExecutableChoiceRequired
+                or GitHubStore.App.Services.Installation.PortableUpgradeErrorCodes.InvalidExecutableChoice
+                => Text["InstalledUpdateEntryNotFound"],
             _ => Text["InstalledUpdateFailed"],
         };
     }

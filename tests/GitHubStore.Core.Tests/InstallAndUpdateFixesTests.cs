@@ -308,6 +308,55 @@ public sealed class InstallAndUpdateFixesTests
     }
 
     [Fact]
+    public async Task PortableUpgradeService_DownloadFailure_LogsPhaseEngineAndSanitizedDownloadError()
+    {
+        using var f = new UpgradeFixture("snow-shot", "mg-chao", "snow-shot");
+        f.Seed("v1.8.5_snow-shot");
+        f.Download.Error = DownloadErrorCodes.NetworkError;
+        var log = new OperationLog(f.Data);
+        var asset = new Asset
+        {
+            InstallerId = "asset-1", ReleaseKey = "stable:v1.9.1_snow-shot",
+            Name = "snow-shot-1.9.1-windows-x64-portable.zip",
+            DownloadUrl = "https://example.com/snow-shot-1.9.1-windows-x64-portable.zip",
+        };
+        var release = new Release { AppId = f.App.Id, Key = "stable:v1.9.1_snow-shot", TagName = "v1.9.1_snow-shot", Assets = [asset] };
+
+        var result = await f.Service(log: log).UpdateAsync(new PortableUpgradeRequest
+        {
+            InstallId = f.InstallId, App = f.App, Release = release, Asset = asset,
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(PortableUpgradeErrorCodes.DownloadFailed, result.ErrorCode);
+        var entry = Assert.Single(await log.ReadAsync(10));
+        Assert.Equal(OperationLog.ActionUpgradeFailed, entry.Action);
+        Assert.Equal(PortableUpgradeErrorCodes.DownloadFailed, entry.Outcome);
+        Assert.Contains("phase=Downloading", entry.Detail, StringComparison.Ordinal);
+        Assert.Contains("engine=Http", entry.Detail, StringComparison.Ordinal);
+        Assert.Contains($"downloadError={DownloadErrorCodes.NetworkError}", entry.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InstalledViewModel_PortableUpgradeDownloadFailure_ShowsDownloadSpecificMessage()
+    {
+        using var f = new UpgradeFixture("snow-shot", "mg-chao", "snow-shot");
+        f.Seed("v1.8.5_snow-shot");
+        f.Catalog.Detail = MakeDetail(f.App, "v1.9.1_snow-shot", "snow-shot-1.9.1-windows-x64-portable.zip");
+        f.Download.Error = DownloadErrorCodes.NetworkError;
+        using var vm = new InstalledViewModel(f.ProgramService(), new LocalizationService("zh-CN"), null, f.Service());
+
+        await vm.InitializeAsync();
+        var item = Assert.Single(vm.InstalledItems);
+        vm.SelectedProgram = item.Program;
+
+        var ok = await vm.UpgradeConfirmedAsync(item.Program);
+
+        Assert.False(ok);
+        Assert.Equal(vm.Text["InstalledUpdateDownloadFailed"], vm.ErrorMessage);
+    }
+
+    [Fact]
     public void GitHubResponseParser_ParsesX86_64AssetAsAmd64()
     {
         var repoJson = """
