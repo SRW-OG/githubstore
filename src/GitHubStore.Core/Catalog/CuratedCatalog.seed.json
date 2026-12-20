@@ -1624,7 +1624,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "流氓软件克星：扫描和清理 Windows 流氓右键菜单、自启动、计划任务、服务、浏览器插件和文件关联残留"
+      "descriptionOverride": "流氓软件克星：扫描并清理 Windows 流氓右键菜单、自启动、计划任务、服务、浏览器插件和文件关联。"
     },
     {
       "categoryId": "ai",
@@ -2633,7 +2633,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "A high-performance terminal emulator and SSH client. More sessions, less memory."
+      "descriptionOverride": "高性能跨平台终端模拟器与 SSH 客户端。"
     },
     {
       "categoryId": "network",
@@ -4879,7 +4879,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Native YouTube client for Windows, Linux and Android, with SponsorBlock, DeArrow and Return YouTube Dislike built in. No ads, no tracking."
+      "descriptionOverride": "面向 Windows、Linux 与 Android 的原生 YouTube 桌面客户端。"
     },
     {
       "categoryId": "system",
@@ -5812,7 +5812,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Fast, resource-efficient encrypted backups in Rust with a native desktop app, CLI, and built-in scheduler."
+      "descriptionOverride": "基于 Rust 的快速、低资源占用加密备份工具。"
     },
     {
       "categoryId": "system",
@@ -7619,7 +7619,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "An agent-friendly proxy client for macOS and Windows, powered by sing-box. Per-app and per-site routing, a JSON CLI, local API, MCP support, and a browser profile launcher."
+      "descriptionOverride": "面向 macOS 与 Windows 的代理客户端，适合开发者与 AI 代理场景。"
     },
     {
       "categoryId": "dev-tools",
@@ -7911,7 +7911,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "A fast, open-source Git client built with Rust & GPUI. Automatic nested repository discovery, multi-repo workspaces, cross-repository search, and visual diffs. Windows, macOS & Linux."
+      "descriptionOverride": "基于 Rust 与 GPUI 构建的高性能开源 Git 桌面客户端。"
     },
     {
       "categoryId": "system",
@@ -8157,7 +8157,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "A free, minimalist, lightweight, and high-performance C-drive cleanup tool."
+      "descriptionOverride": "免费、极简、轻量且高性能的 Windows 系统清理与优化工具。"
     },
     {
       "categoryId": "network",
@@ -12157,7 +12157,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "winc is a desktop editor built with Rust and CPUI, our own UI toolkit. It starts in about a tenth of a second, stays light with large files open, and responds to every keystroke and scroll at once."
+      "descriptionOverride": "基于 Rust 与 GPUI 构建的现代桌面代码编辑器。"
     },
     {
       "categoryId": "dev-tools",
@@ -13374,7 +13374,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Tasks, wiki and time tracking for a small team and its AI agents, in one place every agent can read."
+      "descriptionOverride": "面向小团队与个人项目的任务管理、知识库与工时记录桌面应用。"
     },
     {
       "categoryId": "games",
@@ -17242,7 +17242,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Native desktop workspace for databases, servers, and AI — built with Rust and GPUI. No WebView, no Electron. MySQL, PostgreSQL, Redis, MongoDB, SSH/SFTP, terminals, remote desktop, and AI agents in one window. Focused Navop Shell and Navop Data editions available."
+      "descriptionOverride": "集成数据库、服务器与运维工作流的原生桌面工作台。"
     },
     {
       "categoryId": "graphics",
@@ -18017,7 +18017,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Powerful yet simple to use screenshot software :desktop_computer: :camera_flash:"
+      "descriptionOverride": "功能强大且简单易用的开源跨平台截图与标注工具。"
     },
     {
       "categoryId": "office",
@@ -19261,7 +19261,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "API Dash is a beautiful AI-powered open-source cross-platform (Desktop & Mobile) API Client built using Flutter which can help you easily create & customize your HTTP & GraphQL API requests, visually inspect responses and generate API integration code. A lightweight alternative to postman/insomnia."
+      "descriptionOverride": "开源跨平台 API 调试与测试客户端，内置 AI 辅助能力。"
     },
     {
       "categoryId": "system",
@@ -31528,7 +31528,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "The fastest remote desktop. 0.5 MB native host (macOS · Windows · Omarchy), ultra-low-latency, butter smooth, over Tailscale & LAN."
+      "descriptionOverride": "超轻量高性能远程桌面工具，提供原生宿主端与跨平台客户端。"
     },
     {
       "categoryId": "system",
@@ -34890,7 +34890,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "开源原生抖音桌面客户端 & 红果短剧电脑版（macOS / Windows）｜Go + MyGo 非 Electron、免安卓模拟器，支持引力场、原生硬解不写盘、流式解密与弹幕评论 · Native Douyin & Hongguo Short Drama desktop client"
+      "descriptionOverride": "开源原生抖音桌面客户端与红果短剧电脑版，支持 macOS 与 Windows。"
     },
     {
       "categoryId": "graphics",
@@ -35559,7 +35559,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "GiliGili: A third-party Bilibili desktop client built with GPUI"
+      "descriptionOverride": "第三方 Bilibili 桌面客户端，提供原生桌面观影体验。"
     },
     {
       "categoryId": "graphics",
@@ -36953,7 +36953,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Free, open-source Git GUI for macOS, Windows and Linux. Visual commit graph, pull request reviews, Git worktrees and built-in terminals for Claude Code and Codex."
+      "descriptionOverride": "免费开源的跨平台 Git 图形界面客户端，支持 macOS、Windows 与 Linux。"
     },
     {
       "categoryId": "ai",
@@ -39235,7 +39235,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "The Native Rust OpenCode Client for Developers"
+      "descriptionOverride": "面向开发者的原生 Rust OpenCode 桌面客户端。"
     },
     {
       "categoryId": "ai",
@@ -41958,7 +41958,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Blazing fast mail. No bloat. A native email client written in Rust."
+      "descriptionOverride": "极速轻量的原生桌面电子邮件客户端。"
     },
     {
       "categoryId": "system",
@@ -42147,7 +42147,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "一款免费开源的 Windows 系统重装工具"
+      "descriptionOverride": "免费开源的 Windows 系统重装与恢复工具。"
     },
     {
       "categoryId": "dev-tools",
@@ -47214,7 +47214,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "A GUI manager for WSL featuring a modern UI — a lightweight, low‑memory, high‑performance dashboard to manage WSL instances.  Install, list, start, stop, unregister, and configure your WSL distros​ from one place."
+      "descriptionOverride": "现代化图形界面的 Windows WSL 发行版管理工具。"
     },
     {
       "categoryId": "system",
@@ -49043,7 +49043,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "基于自定义规则的番剧采集APP，支持流媒体在线观看，支持弹幕，支持实时超分辨率。"
+      "descriptionOverride": "基于自定义规则的番剧采集与流媒体播放应用，支持弹幕与实时超分辨率。"
     },
     {
       "categoryId": "network",
@@ -49598,7 +49598,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "A small yet beautiful email client."
+      "descriptionOverride": "小巧精致的桌面电子邮件客户端。"
     },
     {
       "categoryId": "network",
@@ -52404,7 +52404,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "ShareX is a free and open-source application that enables users to capture or record any area of their screen with a single keystroke. It also supports uploading images, text, and various file types to a wide range of destinations."
+      "descriptionOverride": "免费开源的 Windows 截图、录屏、文件分享与效率工具箱。"
     },
     {
       "categoryId": "dev-tools",
@@ -60330,7 +60330,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Your all-in-one, Nintendo-inspired Recomp OS."
+      "descriptionOverride": "面向游戏重编译生态的一体化桌面管理前端。"
     },
     {
       "categoryId": "office",
@@ -60816,7 +60816,7 @@
         "executableRelativePath": null,
         "preservePaths": []
       },
-      "descriptionOverride": "Your Android phone and your PC, working as one. Windows, Mac and Linux. Local-first, end-to-end encrypted, no account."
+      "descriptionOverride": "连接 Android 手机与 Windows 电脑的跨端协同工具。"
     },
     {
       "categoryId": "system",
