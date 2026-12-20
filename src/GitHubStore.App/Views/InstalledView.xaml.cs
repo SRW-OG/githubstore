@@ -13,17 +13,13 @@ public sealed partial class InstalledView : UserControl
     {
         InitializeComponent();
         Loaded += OnLoaded;
-        Unloaded += OnUnloaded;
     }
 
     private InstalledViewModel? ViewModel => DataContext as InstalledViewModel;
 
-    private void OnUnloaded(object sender, RoutedEventArgs args) => ViewModel?.CancelAiAnalysis(clearResult: true);
-
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML 事件必须返回 void；处理器内捕获所有异常。")]
     private async void OnLoaded(object sender, RoutedEventArgs args)
     {
-        ViewModel?.RefreshAiAvailability();
         if (_initialized) return;
         _initialized = true;
         try
@@ -121,6 +117,27 @@ public sealed partial class InstalledView : UserControl
             };
             if (await dialog.ShowAsync() == ContentDialogResult.Primary)
                 await viewModel.UpgradeConfirmedAsync(program);
+        }
+        catch (Exception) { viewModel.ErrorMessage = viewModel.Text["InstalledUpdateFailed"]; }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI event handler catches failures.")]
+    private async void OnUpdateAllClick(object sender, RoutedEventArgs args)
+    {
+        if (ViewModel is not { CanUpdateAll: true } viewModel) return;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = viewModel.Text["InstalledUpdateAllTitle"],
+                Content = viewModel.Text.Format("InstalledUpdateAllConfirm", viewModel.UpdateablePortableCount),
+                PrimaryButtonText = viewModel.Text["InstalledUpdateAll"],
+                CloseButtonText = viewModel.Text["Cancel"],
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                await viewModel.UpdateAllPortableConfirmedAsync();
         }
         catch (Exception) { viewModel.ErrorMessage = viewModel.Text["InstalledUpdateFailed"]; }
     }

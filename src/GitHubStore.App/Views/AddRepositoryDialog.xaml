@@ -79,6 +79,9 @@
                               Header="{Binding Text[WizardActualAsset]}" ItemsSource="{Binding Assets}" DisplayMemberPath="Name"
                               SelectedItem="{Binding SelectedAsset, Mode=TwoWay}" HorizontalAlignment="Stretch"
                               AutomationProperties.AutomationId="WizardAsset" />
+                    <TextBlock Visibility="{Binding HasStandaloneExeHint, Converter={StaticResource BooleanToVisibility}}"
+                               Text="{Binding Text[WizardStandaloneExeHint]}" Style="{StaticResource MutedCaptionStyle}"
+                               Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                     <ComboBox Header="{Binding Text[SelectCategory]}" ItemsSource="{Binding Categories}" DisplayMemberPath="Name"
                               SelectedItem="{Binding SelectedCategory, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                     <TextBox Header="{Binding Text[WizardDescription]}" Text="{Binding Description, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"

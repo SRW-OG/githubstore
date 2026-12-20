@@ -123,6 +123,24 @@ public sealed partial class SettingsView : UserControl, IDisposable
         finally { _updateConfirmationOpen = false; }
     }
 
+    private void OnOpenLogsClick(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            var logsDirectory = Path.Combine(GitHubStore.App.Services.ServiceRegistration.DataDirectory, "logs");
+            Directory.CreateDirectory(logsDirectory);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = logsDirectory,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception)
+        {
+            if (!_disposed) ViewModel?.ReportFailure();
+        }
+    }
+
     private SettingsViewModel? ViewModel => DataContext as SettingsViewModel;
 
     /// <summary>

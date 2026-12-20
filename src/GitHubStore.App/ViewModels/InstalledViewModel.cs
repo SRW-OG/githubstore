@@ -121,7 +121,7 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         IAppInstallService? appInstall = null)
     {
         _service = service;
-        _aiAssistant = aiAssistant;
+        _ = aiAssistant;
         _upgrades = upgrades;
         _appInstall = appInstall;
         Text = text;
@@ -138,8 +138,10 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _filter = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanUninstall), nameof(CanRemoveRegistration), nameof(CanRepair),
-        nameof(CanCheckForUpdate), nameof(CanUpgrade))]
+        nameof(CanCheckForUpdate), nameof(CanUpgrade), nameof(CanUpdateAll))]
     private bool _isBusy;
+    [ObservableProperty] private double _updateProgressPercent;
+    [ObservableProperty] private bool _isUpdateProgressIndeterminate = true;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty]
@@ -206,7 +208,6 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     private async Task RescanCoreAsync(bool forceProbe, CancellationToken ct)
     {
         if (_disposed || _uninstallInProgress) return;
-        CancelAiAnalysis(clearResult: true);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
         var previous = _scanCancellation;
         var version = ++_scanVersion;
@@ -218,14 +219,19 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
             if (!IsCurrentScan(version, cancellation)) return;
             ErrorMessage = string.Empty;
             StatusMessage = Text["InstalledScanning"];
+            IsUpdateProgressIndeterminate = true;
+            UpdateProgressPercent = 0;
             var programs = await _service.ScanAsync(cancellation.Token);
             if (!IsCurrentScan(version, cancellation)) return;
             var installedItems = programs.Select(program => new InstalledProgramListItem(program, Text)).ToArray();
-            await InspectInstalledItemsAsync(installedItems, forceProbe, cancellation.Token);
-            if (!IsCurrentScan(version, cancellation)) return;
+            // 先立即渲染本地已安装列表，再异步探测/回填最新版本，避免打开页面长时间空白。
             _all = programs;
             _allInstalledItems = installedItems;
             ApplyFilter();
+            await InspectInstalledItemsAsync(installedItems, forceProbe, cancellation.Token);
+            if (!IsCurrentScan(version, cancellation)) return;
+            RefreshRollbackAvailability();
+            NotifyUpdateAllChanged();
             if (IsCurrentScan(version, cancellation))
                 StatusMessage = Text.Format("InstalledCount", _all.Count);
         }
@@ -416,6 +422,10 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedSortOptionChanged(InstalledSortOption? value) => ApplyFilter();
 
+    partial void OnIsBusyChanged(bool value) => CheckForUpdateCommand.NotifyCanExecuteChanged();
+
+    partial void OnSelectedProgramChanged(InstalledProgram? value) => RefreshRollbackAvailability();
+
     /// <summary>按当前语言重建排序选项，尽量保留用户已经选择的排序字段。</summary>
     private void RebuildSortOptions()
     {
@@ -468,7 +478,6 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         RebuildSortOptions();
-        RefreshAiLanguage();
         foreach (var item in InstalledItems) item.RefreshLocalizedText();
         if (!string.IsNullOrEmpty(StatusMessage) && !IsBusy)
             StatusMessage = Text.Format("InstalledCount", _all.Count);
@@ -576,13 +585,25 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanCheckForUpdate));
         OnPropertyChanged(nameof(CanUpgrade));
         OnPropertyChanged(nameof(UpdateStatusText));
+        NotifyUpdateAllChanged();
+    }
+
+    public int UpdateablePortableCount => _allInstalledItems.Count(item => item.Candidate is { IsInstaller: false });
+
+    public bool CanUpdateAll => !_disposed && !IsBusy && !_uninstallInProgress && _upgrades is not null
+        && UpdateablePortableCount > 0;
+
+    private void NotifyUpdateAllChanged()
+    {
+        OnPropertyChanged(nameof(UpdateablePortableCount));
+        OnPropertyChanged(nameof(CanUpdateAll));
     }
 
     /// <summary>
     /// 是否存在可检查的候选更新：只对本程序已登记且当前可运行的安装开放。
     /// 候选来自绑定软件源的目录，界面不猜版本。
     /// </summary>
-    public bool CanCheckForUpdate => !_disposed && !IsBusy && !IsAiBusy && _upgrades is not null
+    public bool CanCheckForUpdate => !_disposed && !IsBusy && _upgrades is not null
         && SelectedProgram is { Origin: RegistryOrigin.StoreInstall, Status: InstalledStatus.Installed }
         && !string.IsNullOrWhiteSpace(SelectedProgram.SourceKeyPath);
 
@@ -704,6 +725,8 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         {
             ErrorMessage = string.Empty;
             StatusMessage = Text["InstalledUpdateApplying"];
+            IsUpdateProgressIndeterminate = true;
+            UpdateProgressPercent = 0;
             // 安装器（EXE/MSI）升级：下载并运行新的安装包（由安装流程处理 UAC 与完成判定），
             // 不替换解包目录，也不写入绿色/便携类的回执。
             if (candidate.IsInstaller)
@@ -714,11 +737,16 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                     return false;
                 }
                 StatusMessage = Text["InstalledUpdateInstallerRunning"];
+                var installProgress = new Progress<AppInstallProgress>(update =>
+                {
+                    if (_disposed || cancellation.IsCancellationRequested) return;
+                    UpdateInstallProgress(program.DisplayName, update);
+                });
                 var install = await _appInstall.InstallAsync(new AppInstallRequest
                 {
                     App = candidate.App, Release = candidate.Release, Asset = candidate.Asset,
                     PackagePolicy = candidate.PackagePolicy,
-                }, progress: null, chooseExecutable: null, ct: cancellation.Token,
+                }, progress: installProgress, chooseExecutable: null, ct: cancellation.Token,
                     upgradeInstallId: program.SourceKeyPath);
                 if (_disposed || cancellation.IsCancellationRequested) return false;
                 if (install.Succeeded)
@@ -739,12 +767,17 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                 }
                 return false;
             }
+            var portableProgress = new Progress<GitHubStore.App.Services.Installation.PortableUpgradeProgress>(update =>
+            {
+                if (_disposed || cancellation.IsCancellationRequested) return;
+                UpdatePortableProgress(program.DisplayName, update);
+            });
             var result = await _upgrades.UpdateAsync(new GitHubStore.App.Services.Installation.PortableUpgradeRequest
             {
                 InstallId = program.SourceKeyPath, App = candidate.App, Release = candidate.Release,
                 Asset = candidate.Asset, ExecutableRelativePath = candidate.ExecutableRelativePath,
                 PreservePaths = candidate.PreservePaths,
-            }, progress: null, chooseExecutable: null, ct: cancellation.Token);
+            }, progress: portableProgress, chooseExecutable: null, ct: cancellation.Token);
             if (_disposed || cancellation.IsCancellationRequested) return false;
             if (result.Succeeded)
             {
@@ -773,6 +806,8 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
             if (!_disposed)
             {
                 IsBusy = false;
+                IsUpdateProgressIndeterminate = true;
+                UpdateProgressPercent = 0;
                 var preservedError = ErrorMessage;
                 var preservedStatus = StatusMessage;
                 // 无论成败都重新查一遍：成功要反映新版本，失败可能已还原成旧版本。
@@ -784,6 +819,123 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>依次更新所有存在可用候选的绿色/便携应用（不触碰需要交互向导的安装器类程序）。</summary>
+    public async Task<(int Succeeded, int Failed)> UpdateAllPortableConfirmedAsync(CancellationToken ct = default)
+    {
+        if (_disposed || IsBusy || _uninstallInProgress || _upgrades is null) return (0, 0);
+        var targets = _allInstalledItems
+            .Where(item => item.Candidate is { IsInstaller: false } && !string.IsNullOrWhiteSpace(item.Program.SourceKeyPath))
+            .Select(item => (item.Program, Candidate: item.Candidate!))
+            .ToArray();
+        if (targets.Length == 0) return (0, 0);
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        _uninstallInProgress = true;
+        IsBusy = true;
+        var succeeded = 0;
+        var failed = 0;
+        string? lastError = null;
+        try
+        {
+            ErrorMessage = string.Empty;
+            for (var index = 0; index < targets.Length; index++)
+            {
+                if (_disposed || cancellation.IsCancellationRequested) break;
+                var (program, candidate) = targets[index];
+                var step = index + 1;
+                IsUpdateProgressIndeterminate = true;
+                UpdateProgressPercent = 0;
+                StatusMessage = Text.Format("InstalledUpdateAllProgress", step, targets.Length, program.DisplayName);
+                var progress = new Progress<GitHubStore.App.Services.Installation.PortableUpgradeProgress>(update =>
+                {
+                    if (_disposed || cancellation.IsCancellationRequested) return;
+                    UpdatePortableProgress($"({step}/{targets.Length}) {program.DisplayName}", update);
+                });
+                var result = await _upgrades.UpdateAsync(new GitHubStore.App.Services.Installation.PortableUpgradeRequest
+                {
+                    InstallId = program.SourceKeyPath, App = candidate.App, Release = candidate.Release,
+                    Asset = candidate.Asset, ExecutableRelativePath = candidate.ExecutableRelativePath,
+                    PreservePaths = candidate.PreservePaths,
+                }, progress: progress, chooseExecutable: null, ct: cancellation.Token);
+                if (result.Succeeded) succeeded++;
+                else
+                {
+                    failed++;
+                    lastError = $"{program.DisplayName}：{MapUpdateError(result)}";
+                }
+            }
+            if (!_disposed && !cancellation.IsCancellationRequested)
+            {
+                StatusMessage = Text.Format("InstalledUpdateAllSummary", succeeded, failed);
+                ErrorMessage = failed > 0 && lastError is not null ? lastError : string.Empty;
+            }
+            return (succeeded, failed);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return (succeeded, failed); }
+        catch (Exception)
+        {
+            if (!_disposed) ErrorMessage = Text["InstalledUpdateFailed"];
+            return (succeeded, failed + 1);
+        }
+        finally
+        {
+            _uninstallInProgress = false;
+            if (!_disposed)
+            {
+                IsBusy = false;
+                IsUpdateProgressIndeterminate = true;
+                UpdateProgressPercent = 0;
+                var preservedError = ErrorMessage;
+                var preservedStatus = StatusMessage;
+                await RescanCoreAsync(forceProbe: false, CancellationToken.None);
+                if (!_disposed && string.IsNullOrEmpty(ErrorMessage))
+                {
+                    if (!string.IsNullOrEmpty(preservedError)) ErrorMessage = preservedError;
+                    if (!string.IsNullOrEmpty(preservedStatus)) StatusMessage = preservedStatus;
+                }
+            }
+        }
+    }
+
+    private void UpdatePortableProgress(string label, GitHubStore.App.Services.Installation.PortableUpgradeProgress update)
+    {
+        var hasPercent = update.Percent is { } value && double.IsFinite(value);
+        IsUpdateProgressIndeterminate = !hasPercent;
+        if (hasPercent) UpdateProgressPercent = Math.Clamp(update.Percent!.Value, 0, 100);
+        var phaseText = update.Phase switch
+        {
+            GitHubStore.App.Services.Installation.PortableUpgradePhase.Downloading => hasPercent
+                ? $"{Text["InstallDownloading"]} ({UpdateProgressPercent:0}%)"
+                : Text["InstallDownloading"],
+            GitHubStore.App.Services.Installation.PortableUpgradePhase.Extracting => Text["InstallExtracting"],
+            GitHubStore.App.Services.Installation.PortableUpgradePhase.Verifying => Text["InstallVerifying"],
+            GitHubStore.App.Services.Installation.PortableUpgradePhase.Registering => Text["InstallRegistering"],
+            GitHubStore.App.Services.Installation.PortableUpgradePhase.Completed => Text["InstallCompleted"],
+            _ => Text["InstallPreparing"],
+        };
+        StatusMessage = Text.Format("InstalledUpdateProgress", label, phaseText);
+    }
+
+    private void UpdateInstallProgress(string label, AppInstallProgress update)
+    {
+        var hasPercent = update.Percent is { } value && double.IsFinite(value);
+        IsUpdateProgressIndeterminate = !hasPercent;
+        if (hasPercent) UpdateProgressPercent = Math.Clamp(update.Percent!.Value, 0, 100);
+        var phaseText = update.Phase switch
+        {
+            AppInstallPhase.Downloading => hasPercent
+                ? $"{Text["InstallDownloading"]} ({UpdateProgressPercent:0}%)"
+                : Text["InstallDownloading"],
+            AppInstallPhase.UsingCache => Text["InstallUsingCache"],
+            AppInstallPhase.RunningInstaller => Text["InstallRunningInstaller"],
+            AppInstallPhase.Verifying => Text["InstallVerifying"],
+            AppInstallPhase.Registering => Text["InstallRegistering"],
+            AppInstallPhase.Completed => Text["InstallCompleted"],
+            _ => Text["InstallPreparing"],
+        };
+        StatusMessage = Text.Format("InstalledUpdateProgress", label, phaseText);
     }
 
     /// <summary>
@@ -879,7 +1031,6 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        CancelAiAnalysis(clearResult: true);
         Text.LanguageChanged -= OnLanguageChanged;
         _lifetime.Cancel();
         _lifetime.Dispose();

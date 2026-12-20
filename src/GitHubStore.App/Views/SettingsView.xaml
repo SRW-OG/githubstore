@@ -316,6 +316,9 @@
                         </StackPanel>
                         <TextBlock Text="{Binding Text[AppDescription]}" FontSize="13" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding RuntimeDescription}" Style="{StaticResource MutedCaptionStyle}" />
+                        <Button Content="{Binding Text[SettingsOpenLogs]}" Click="OnOpenLogsClick"
+                                HorizontalAlignment="Left" Margin="0,4,0,0"
+                                AutomationProperties.AutomationId="OpenLogsFolderButton" />
                     </StackPanel>
                 </Border>
             </StackPanel>

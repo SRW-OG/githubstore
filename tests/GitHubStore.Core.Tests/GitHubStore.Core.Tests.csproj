@@ -27,7 +27,6 @@
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\CatalogCardViewModel.cs" Link="ViewModels\CatalogCardViewModel.cs" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\CatalogViewModel.ChineseReadme.cs" Link="ViewModels\CatalogViewModel.ChineseReadme.cs" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\CatalogViewModel.Assistant.cs" Link="ViewModels\CatalogViewModel.Assistant.cs" />
-    <Compile Include="..\..\src\GitHubStore.App\ViewModels\InstalledViewModel.Ai.cs" Link="ViewModels\InstalledViewModel.Ai.cs" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\CatalogViewModel.Ai.cs" Link="ViewModels\CatalogViewModel.Ai.cs" />
     <Compile Include="..\..\src\GitHubStore.App\Services\Ai\*.cs" Link="Services\Ai\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\GitHubStore.App\ViewModels\CatalogViewModel.cs" Link="ViewModels\CatalogViewModel.cs" />

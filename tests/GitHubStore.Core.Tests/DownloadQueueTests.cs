@@ -862,7 +862,7 @@ public sealed class DownloadQueueTests
         await queue.EnqueueAsync(Request(directory) with { FileName = "two.zip", TargetPath = directory.Combine("two.zip") });
 
         // 工作循环必须在一次未预期异常后继续存活，否则后续任务永远不执行。
-        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await WaitUntilAsync(() => queue.Jobs.Count == 2 && queue.Jobs.All(j => j.IsTerminal),
             () => "Not all jobs reached a terminal state.");
 

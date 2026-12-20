@@ -18,13 +18,23 @@
                 <TextBlock Text="{Binding Text[InstalledTitle]}" Style="{StaticResource PageTitleStyle}" />
                 <TextBlock Text="{Binding Text[InstalledExternalNote]}" Style="{StaticResource MutedCaptionStyle}" />
             </StackPanel>
-            <Button Grid.Column="1" Command="{Binding RescanCommand}" VerticalAlignment="Center"
-                    AutomationProperties.AutomationId="RescanInstalledButton">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE72C;" FontSize="13" />
-                    <TextBlock Text="{Binding Text[InstalledScan]}" />
-                </StackPanel>
-            </Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Click="OnUpdateAllClick" Style="{StaticResource AccentButtonStyle}"
+                        Visibility="{Binding CanUpdateAll, Converter={StaticResource BooleanToVisibility}}"
+                        AutomationProperties.AutomationId="UpdateAllInstalledButton">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE896;" FontSize="13" />
+                        <TextBlock Text="{Binding Text[InstalledUpdateAll]}" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding RescanCommand}"
+                        AutomationProperties.AutomationId="RescanInstalledButton">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        <TextBlock Text="{Binding Text[InstalledScan]}" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <!-- 搜索与排序对齐工具栏 -->
@@ -121,7 +131,9 @@
 
         <!-- 底部进度与反馈 -->
         <StackPanel Grid.Row="3" Spacing="6">
-            <ProgressBar IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
+            <ProgressBar Minimum="0" Maximum="100" Value="{Binding UpdateProgressPercent}"
+                         IsIndeterminate="{Binding IsUpdateProgressIndeterminate}"
+                         Visibility="{Binding IsBusy, Converter={StaticResource BooleanToVisibility}}" />
             <TextBlock Text="{Binding ErrorMessage}" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                        TextWrapping="Wrap" Visibility="{Binding ErrorMessage, Converter={StaticResource StringToVisibility}}" />
             <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource MutedCaptionStyle}"

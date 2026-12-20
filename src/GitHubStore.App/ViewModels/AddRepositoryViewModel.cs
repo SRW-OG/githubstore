@@ -113,12 +113,26 @@ public sealed partial class AddRepositoryViewModel : ObservableObject, IDisposab
     partial void OnPinnedTagChanged(string value) => InvalidatePreview();
     partial void OnSelectedCategoryChanged(Category? value) => Edited();
     partial void OnDescriptionChanged(string value) => Edited();
-    partial void OnSelectedFormatChanged(WizardFormatChoice? value) => Edited();
+    private static readonly Regex InstallerOrPortableExeHint = new(
+        @"(?<![a-z0-9])(?:setup|install|installer|webinstall|online|portable|standalone|noinstall)(?![a-z0-9])",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 选中不含 setup/install/portable 字样的 .exe 且格式为 Auto 时提示用户：
+    /// 若该文件实为单文件免安装程序（例如 Vykar-Windows-x64.exe），应将安装格式改为“便携可执行文件”。
+    /// </summary>
+    public bool HasStandaloneExeHint => HasEligibleAssets && SelectedAsset is { } asset
+        && Path.GetExtension(asset.Name).Equals(".exe", StringComparison.OrdinalIgnoreCase)
+        && (SelectedFormat?.Value ?? PackageInstallFormat.Auto) == PackageInstallFormat.Auto
+        && !InstallerOrPortableExeHint.IsMatch(asset.Name);
+
+    partial void OnSelectedFormatChanged(WizardFormatChoice? value) { Edited(); OnPropertyChanged(nameof(HasStandaloneExeHint)); }
     partial void OnFilenamePatternChanged(string value) => Edited();
     partial void OnExecutableRelativePathChanged(string value) => Edited();
     partial void OnSelectedAssetChanged(WizardAssetChoice? value)
     {
         Edited();
+        OnPropertyChanged(nameof(HasStandaloneExeHint));
         var pattern = value?.Name ?? string.Empty;
         var tag = ReleaseTag;
         if (!string.IsNullOrEmpty(tag))
