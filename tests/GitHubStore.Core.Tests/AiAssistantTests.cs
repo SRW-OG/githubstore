@@ -127,19 +127,16 @@ public sealed class AiAssistantTests
     }
 
     [Fact]
-    public async Task DiagnosisAndReleaseImpactKeepEvidenceLimitsAndKnownDiagnosticCodes()
+    public async Task ReleaseImpactKeepsEvidenceLimits()
     {
         var app = App(1);
         var requests = new List<AiClientRequest>();
         var model = new ClientStub(request => { requests.Add(request); return "Explanation"; });
         var service = new AiAssistantService(model, new CatalogStub(new[] { app }), new LauncherStub(Receipt(app, "receipt")));
-        await service.AnalyzeAsync(new(AiAssistantTask.InstallDiagnosis) { Context = "{\"installerExitCode\":1603,\"phase\":\"RunningInstaller\"}" }, "en");
-        Assert.Contains("1603", requests[0].UserPrompt);
-        Assert.Contains("Do not infer HTTP status", requests[0].SystemPrompt);
         await service.AnalyzeAsync(new(AiAssistantTask.ReleaseImpact) { App = app, Release = new Release { AppId = app.Id, Key = "r", TagName = "v3", Body = "Plugin API changed" } }, "en");
-        Assert.Contains("Plugin API changed", requests[1].UserPrompt);
-        Assert.Contains("v1", requests[1].UserPrompt);
-        Assert.Contains("do not claim full comparison", requests[1].SystemPrompt);
+        Assert.Contains("Plugin API changed", requests[0].UserPrompt);
+        Assert.Contains("v1", requests[0].UserPrompt);
+        Assert.Contains("do not claim full comparison", requests[0].SystemPrompt);
     }
 
     [Fact]
@@ -150,7 +147,7 @@ public sealed class AiAssistantTests
         Assert.Equal("ai_not_configured", (await Assert.ThrowsAsync<AiSummaryException>(() => service.SearchAsync("query", "en"))).Code);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.AnalyzeAsync(new(AiAssistantTask.InstallDiagnosis), "en", cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.AnalyzeAsync(new(AiAssistantTask.InstalledQuestion), "en", cancellation.Token));
         Assert.Equal(0, model.Calls);
     }
 

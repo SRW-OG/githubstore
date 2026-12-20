@@ -140,7 +140,6 @@ public sealed partial class CatalogView : UserControl, IDisposable
         var installation = vm?.Installation;
         InstallationPanel.Visibility = installation is not null && (installation.IsInstalling || !string.IsNullOrWhiteSpace(installation.StatusMessage)
             || !string.IsNullOrWhiteSpace(installation.ErrorMessage)) ? Visibility.Visible : Visibility.Collapsed;
-        DiagnosisPanel.Visibility = installation?.LastDiagnostic is not null ? Visibility.Visible : Visibility.Collapsed;
         var downloads = vm?.Downloads;
         // 队列有任务或队列自身报错时同样要显示，否则用户看不到已排队/待恢复的任务。
         DownloadQueuePanel.Visibility = downloads is not null && (downloads.IsDownloading

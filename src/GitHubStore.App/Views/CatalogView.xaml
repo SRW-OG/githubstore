@@ -168,28 +168,6 @@
                     </Grid>
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}"
                                  Visibility="{Binding IsInstalling, Converter={StaticResource BooleanToVisibility}}" />
-                    <Expander x:Name="DiagnosisPanel" Header="{Binding DiagnosisLabel}" HorizontalAlignment="Stretch"
-                              HorizontalContentAlignment="Stretch" Visibility="Collapsed">
-                        <StackPanel Spacing="6">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Content="{Binding DiagnosisLabel}" Command="{Binding DiagnoseCommand}" IsEnabled="{Binding CanDiagnose}"
-                                        AutomationProperties.AutomationId="DiagnoseInstallButton" />
-                                <Button Content="{Binding CancelDiagnosisLabel}" Command="{Binding CancelDiagnosisCommand}"
-                                        Visibility="{Binding IsDiagnosisBusy, Converter={StaticResource BooleanToVisibility}}"
-                                        AutomationProperties.AutomationId="CancelInstallDiagnosisButton" />
-                            </StackPanel>
-                            <ProgressBar IsIndeterminate="True" Visibility="{Binding IsDiagnosisBusy, Converter={StaticResource BooleanToVisibility}}" />
-                            <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="{Binding DiagnosisMarkdown}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                               AutomationProperties.AutomationId="InstallDiagnosisText" />
-                                    <TextBlock Text="{Binding DiagnosisError}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                               Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                                               AutomationProperties.AutomationId="InstallDiagnosisError" />
-                                </StackPanel>
-                            </ScrollViewer>
-                        </StackPanel>
-                    </Expander>
                 </StackPanel>
             </Border>
 

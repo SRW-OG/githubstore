@@ -6,7 +6,7 @@ using CatalogApp = GitHubStore.Core.Abstractions.App;
 
 namespace GitHubStore.App.Services.Ai;
 
-public enum AiAssistantTask { AssetExplanation, InstallDiagnosis, InstalledQuestion, ReleaseImpact, UninstallExplanation }
+public enum AiAssistantTask { AssetExplanation, InstalledQuestion, ReleaseImpact, UninstallExplanation }
 
 public sealed record AiAssistantRequest(AiAssistantTask Task)
 {
@@ -77,11 +77,6 @@ public sealed class AiAssistantService : IAiAssistantService
                 facts["releaseNotes"] = Clip(request.Release?.Body, 14000);
                 await AddReadmeAsync(facts, request.App, ct).ConfigureAwait(false);
                 instruction = "Explain the selected package and compare available alternatives. Separate deterministic architecture/format facts from documentation evidence and uncertainty. The rule recommendation is metadata-based, not verified compatibility. Explain installer vs portable and stated dependencies. Do not invent flags, URLs, safety certification or unsupported installation capability.";
-                break;
-            case AiAssistantTask.InstallDiagnosis:
-                facts["app"] = request.App is null ? null : AppFacts(request.App);
-                facts["asset"] = request.Asset is null ? null : AssetFacts(request.Asset);
-                instruction = "Diagnose the supplied installation snapshot: known facts, possible causes with uncertainty, and specific next steps. Preserve exact known error/exit codes. Do not infer HTTP status, logs, installed location or dependency absence if not supplied. Cancellation of installer waiting does not stop/rollback its child. FilesMayRemain refers only to possible files written by this attempt; it does not prove earlier leftovers or any existing path. Do not give destructive commands or claim repair executed.";
                 break;
             case AiAssistantTask.InstalledQuestion:
             case AiAssistantTask.UninstallExplanation:

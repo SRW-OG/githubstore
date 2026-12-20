@@ -18,13 +18,11 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
     private bool _filesMayRemain;
     private bool _requiresRestart;
 
-    public InstallationViewModel(IAppInstallService service, LocalizationService text,
-        GitHubStore.App.Services.Ai.IAiAssistantService? assistant = null)
+    public InstallationViewModel(IAppInstallService service, LocalizationService text)
     {
         ArgumentNullException.ThrowIfNull(service);
         ArgumentNullException.ThrowIfNull(text);
         _service = service;
-        _assistant = assistant;
         Text = text;
         CancelCommand = new AsyncRelayCommand(CancelAsync, () => CanCancel);
         Text.LanguageChanged += OnLanguageChanged;
@@ -54,7 +52,6 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
 
         using var cancellation = new CancellationTokenSource();
         _current = cancellation;
-        ResetDiagnosis();
         try
         {
             _statusKey = "InstallPreparing";
@@ -81,13 +78,6 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
             });
             var result = await _service.InstallAsync(request, progress, chooseExecutable, cancellation.Token);
             if (!IsCurrent(cancellation)) return;
-            _lastDiagnostic = result.Succeeded ? null : result.Diagnostic ?? new InstallDiagnostic
-            {
-                OperationId = Guid.NewGuid().ToString("N"), AppName = request.App.DisplayName,
-                Version = request.Release.TagName, AssetName = request.Asset.Name,
-                Phase = AppInstallPhase.Preparing, ErrorCode = ErrorKey(result.ErrorCode),
-                FilesMayRemain = result.FilesMayRemain, FailedAt = DateTimeOffset.UtcNow,
-            };
 
             // A cancelled external installer may still have written files. Preserve the service's warning.
             _filesMayRemain = result.FilesMayRemain;
@@ -138,7 +128,6 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
             {
                 IsInstalling = false;
                 NotifyCancellationChanged();
-                NotifyDiagnosisChanged();
             }
             Interlocked.Exchange(ref _installGate, 0);
         }
@@ -233,19 +222,13 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
 
     private void OnLanguageChanged(object? sender, EventArgs args)
     {
-        if (!_disposed)
-        {
-            RefreshMessages();
-            OnPropertyChanged(nameof(DiagnosisLabel));
-            OnPropertyChanged(nameof(CancelDiagnosisLabel));
-        }
+        if (!_disposed) RefreshMessages();
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        ResetDiagnosis();
         Text.LanguageChanged -= OnLanguageChanged;
         // Async cancellation avoids executing arbitrary installer callbacks on the disposing UI thread.
         _ = CancelOnDisposeAsync(_current);
