@@ -257,6 +257,8 @@ public sealed class AppInstallService : IAppInstallService
                         // ArgumentList 会为含空格参数加引号，因此这里提供原始命令行。
                         InstallerKind.Nsis => new InstallerProcessRequest(package,
                             new[] { "/D=" + target }, packageDirectory, true, "/D=" + target),
+                        _ when SupportsDashDashDir(app) => new InstallerProcessRequest(package,
+                            new[] { "--dir=" + target }, packageDirectory, true),
                         _ => new InstallerProcessRequest(package, Array.Empty<string>(), packageDirectory, true),
                     };
                 }
@@ -353,6 +355,10 @@ public sealed class AppInstallService : IAppInstallService
             return [];
         }
     }
+
+    private static bool SupportsDashDashDir(CatalogApp app) =>
+        string.Equals(app.Owner, "deepfry666", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(app.Repo, "jvideo", StringComparison.OrdinalIgnoreCase);
 
     private static InstallerKind DetectExeInstallerKind(string package)
     {

@@ -357,6 +357,28 @@ public sealed class InstallAndUpdateFixesTests
     }
 
     [Fact]
+    public async Task AppInstallService_JvideoCustomInstaller_PrefillsTargetViaDashDashDir()
+    {
+        using var f = new InstallFixture("jvideo", "deepfry666", "jvideo");
+        f.Download.Bytes = Pe();
+        var target = Path.Combine(f.Root, "jvideo");
+        InstallerProcessRequest? observed = null;
+        var service = f.Service((process, _) =>
+        {
+            observed = process;
+            Directory.CreateDirectory(target);
+            File.WriteAllBytes(Path.Combine(target, "jvideo.exe"), Pe());
+            return Task.FromResult(new InstallerProcessResult(0));
+        });
+
+        var result = await service.InstallAsync(f.Request("jvideo-setup-0.13.0-amd64.exe"));
+
+        Assert.True(result.Succeeded, result.ErrorCode);
+        Assert.NotNull(observed);
+        Assert.Equal(new[] { "--dir=" + target }, observed!.Arguments);
+    }
+
+    [Fact]
     public void GitHubResponseParser_ParsesX86_64AssetAsAmd64()
     {
         var repoJson = """
