@@ -35,6 +35,7 @@ public static class ServiceRegistration
         services.AddSingleton(_ => new LocalizationService("system"));
         services.AddSingleton(sp => new PackageCacheService(
             () => StorageLocations.ResolveCacheDirectory(sp.GetRequiredService<PreferencesService>().Current, DataDirectory)));
+        services.AddSingleton(sp => new ScreenshotDiskCache(sp.GetRequiredService<HttpClient>(), DataDirectory));
         services.AddSingleton(sp =>
         {
             var http = new HttpClient(new PreferencesHttpHandler(sp.GetRequiredService<PreferencesService>()))
@@ -159,7 +160,8 @@ public static class ServiceRegistration
             sp.GetRequiredService<IInstalledProgramService>(), sp.GetRequiredService<LocalizationService>(),
             sp.GetRequiredService<GitHubStore.App.Services.Ai.IAiAssistantService>(),
             sp.GetRequiredService<GitHubStore.App.Services.Installation.PortableUpgradeService>(),
-            sp.GetRequiredService<IAppInstallService>()));
+            sp.GetRequiredService<IAppInstallService>(),
+            sp.GetRequiredService<PreferencesService>()));
         services.AddTransient<AddRepositoryViewModel>();
         services.AddTransient<ShellViewModel>();
         services.AddTransient<MainPage>();

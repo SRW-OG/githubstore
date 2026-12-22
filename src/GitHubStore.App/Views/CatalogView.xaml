@@ -28,27 +28,43 @@
         </Grid>
 
         <!-- 搜索与排序栏 -->
-        <Grid Grid.Row="1" ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <AutoSuggestBox x:Name="SearchBox" PlaceholderText="{Binding Text[SearchPlaceholder]}"
-                            Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            QueryIcon="Find" QuerySubmitted="OnSearchSubmitted" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Text[SearchName]}" />
-            <ComboBox x:Name="SortSelector" Grid.Column="1" SelectionChanged="OnSortChanged" MinWidth="156"
-                      VerticalAlignment="Center" AutomationProperties.Name="{Binding Text[Sort]}" />
-            <Button Grid.Column="2" Command="{Binding ToggleSortDirectionCommand}" VerticalAlignment="Center"
-                    AutomationProperties.Name="{Binding SortDirectionLabel}"
-                    AutomationProperties.AutomationId="CatalogSortDirectionButton">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="{Binding SortDirectionGlyph}" FontSize="12" />
-                    <TextBlock Text="{Binding SortDirectionLabel}" FontSize="12" />
-                </StackPanel>
-            </Button>
-        </Grid>
+        <StackPanel Grid.Row="1" Spacing="8">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <AutoSuggestBox x:Name="SearchBox" PlaceholderText="{Binding Text[SearchPlaceholder]}"
+                                Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                QueryIcon="Find" QuerySubmitted="OnSearchSubmitted" VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding Text[SearchName]}" />
+                <ComboBox x:Name="SortSelector" Grid.Column="1" SelectionChanged="OnSortChanged" MinWidth="156"
+                          VerticalAlignment="Center" AutomationProperties.Name="{Binding Text[Sort]}" />
+                <Button Grid.Column="2" Command="{Binding ToggleSortDirectionCommand}" VerticalAlignment="Center"
+                        AutomationProperties.Name="{Binding SortDirectionLabel}"
+                        AutomationProperties.AutomationId="CatalogSortDirectionButton">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="{Binding SortDirectionGlyph}" FontSize="12" />
+                        <TextBlock Text="{Binding SortDirectionLabel}" FontSize="12" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ToggleButton Content="{Binding Text[FilterAll]}" IsChecked="{Binding IsFilterAll, Mode=OneWay}"
+                              Command="{Binding SetQuickFilterCommand}" CommandParameter="all"
+                              Padding="12,4" CornerRadius="14" FontSize="12"
+                              AutomationProperties.AutomationId="CatalogFilterAllButton" />
+                <ToggleButton Content="{Binding Text[FilterPortable]}" IsChecked="{Binding IsFilterPortable, Mode=OneWay}"
+                              Command="{Binding SetQuickFilterCommand}" CommandParameter="portable"
+                              Padding="12,4" CornerRadius="14" FontSize="12"
+                              AutomationProperties.AutomationId="CatalogFilterPortableButton" />
+                <ToggleButton Content="{Binding Text[FilterInstalled]}" IsChecked="{Binding IsFilterInstalled, Mode=OneWay}"
+                              Command="{Binding SetQuickFilterCommand}" CommandParameter="installed"
+                              Padding="12,4" CornerRadius="14" FontSize="12"
+                              AutomationProperties.AutomationId="CatalogFilterInstalledButton" />
+            </StackPanel>
+        </StackPanel>
 
         <!-- 搜索错误反馈 -->
         <StackPanel x:Name="SearchFeedbackPanel" Grid.Row="2" Spacing="6" Visibility="Collapsed">
@@ -138,14 +154,24 @@
                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                             </StackPanel>
 
-                            <!-- 操作按钮 -->
-                            <StackPanel x:Name="CardActions" Grid.Column="2" Grid.Row="2" Orientation="Horizontal" Spacing="8"
+                            <!-- 操作按钮与卡片内安装进度 -->
+                            <StackPanel x:Name="CardActions" Grid.Column="2" Grid.Row="2" Spacing="6"
                                         HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                                <Button Content="{Binding MoreLabel}" Click="OnCardMoreClick"
-                                        AutomationProperties.AutomationId="CatalogCardMoreButton" />
-                                <Button Content="{Binding InstallLabel}" Click="OnCardInstallClick" MinWidth="76"
-                                        Style="{StaticResource AccentButtonStyle}"
-                                        AutomationProperties.AutomationId="CatalogCardInstallButton" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button Content="{Binding MoreLabel}" Click="OnCardMoreClick"
+                                            AutomationProperties.AutomationId="CatalogCardMoreButton" />
+                                    <Button Content="{Binding InstallLabel}" Click="OnCardInstallClick" MinWidth="76"
+                                            IsEnabled="{Binding CanTriggerPrimaryAction}"
+                                            Style="{StaticResource AccentButtonStyle}"
+                                            AutomationProperties.AutomationId="CatalogCardInstallButton" />
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="160"
+                                            Visibility="{Binding IsQueuedOrInstalling, Converter={StaticResource BooleanToVisibility}}">
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding InstallProgressPercent}"
+                                                 IsIndeterminate="{Binding IsInstallProgressIndeterminate}" />
+                                    <TextBlock Text="{Binding InstallProgressText}" FontSize="10" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" />
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
                     </Border>

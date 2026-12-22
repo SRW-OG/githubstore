@@ -25,6 +25,17 @@ public sealed partial class CatalogViewModel
         var language = Text.LanguageCode;
         var snapshot = Apps.ToArray();
         var cards = new List<CatalogCardViewModel>(snapshot.Length);
+        Dictionary<AppId, LauncherApp>? installedMap = null;
+        if (_launcher is not null)
+        {
+            try
+            {
+                var entries = await _launcher.ListAsync(token);
+                installedMap = entries.GroupBy(e => e.AppId).ToDictionary(g => g.Key, g => g.First());
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+            catch (Exception) { installedMap = null; }
+        }
         try
         {
             foreach (var app in snapshot)
@@ -40,8 +51,13 @@ public sealed partial class CatalogViewModel
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                 catch (Exception) { detail = new AppDetail { App = app }; }
                 if (!IsCurrent()) return;
-                cards.Add(new CatalogCardViewModel(detail, Text.IsEnglish,
-                    _readmeSummary is null ? null : screenshotToken => LoadCardScreenshotAsync(detail.App, screenshotToken), token));
+                LauncherApp? installedEntry = null;
+                installedMap?.TryGetValue(detail.App.Id, out installedEntry);
+                var card = new CatalogCardViewModel(detail, Text.IsEnglish,
+                    _readmeSummary is null ? null : screenshotToken => LoadCardScreenshotAsync(detail.App, screenshotToken), token,
+                    installedEntry?.InstallId, installedEntry?.DisplayVersion);
+                ApplyInstallActivityToCard(card);
+                cards.Add(card);
             }
             if (!IsCurrent()) return;
             Cards.Clear();
@@ -70,10 +86,51 @@ public sealed partial class CatalogViewModel
             if (_disposed) return null;
             var readme = await _readmeSummary.LoadReadmeAsync(app, ct).WaitAsync(ct);
             ct.ThrowIfCancellationRequested();
-            return ReadmeScreenshotExtractor.Extract(app, readme.Markdown, 3, readme.SourceUrl)
+            var remote = ReadmeScreenshotExtractor.Extract(app, readme.Markdown, 3, readme.SourceUrl)
                 .Select(CatalogCardViewModel.SafeImageUri).FirstOrDefault(uri => uri is not null);
+            if (remote is null) return null;
+            return _screenshotCache is not null
+                ? await _screenshotCache.GetOrDownloadAsync(remote, ct)
+                : remote;
         }
         finally { _cardScreenshotGate.Release(); }
+    }
+
+    internal async Task RefreshInstalledCardStatesAsync(CancellationToken ct = default)
+    {
+        if (_disposed || _launcher is null || Cards.Count == 0) return;
+        var entries = await _launcher.ListAsync(ct);
+        if (_disposed) return;
+        var map = entries.GroupBy(e => e.AppId).ToDictionary(g => g.Key, g => g.First());
+        foreach (var card in Cards)
+        {
+            if (map.TryGetValue(card.App.Id, out var entry))
+                card.UpdateInstalledState(entry.InstallId, entry.DisplayVersion);
+            else
+                card.UpdateInstalledState(null, null);
+        }
+    }
+
+    private void SyncCardInstallActivity(AppId appId)
+    {
+        foreach (var card in Cards)
+        {
+            if (card.App.Id == appId) ApplyInstallActivityToCard(card);
+        }
+    }
+
+    private void ApplyInstallActivityToCard(CatalogCardViewModel card)
+    {
+        if (Installation is null) return;
+        var active = Installation.IsAppActive(card.App.Id);
+        var queued = Installation.IsAppQueued(card.App.Id);
+        var progressText = active ? Installation.StatusMessage
+            : queued ? Text["InstallQueuedStatus"]
+            : string.Empty;
+        card.UpdateInstallActivity(active, queued,
+            active ? Installation.Percent : 0,
+            active ? Installation.IsIndeterminate : true,
+            progressText);
     }
 
     /// <summary>Invalidate pending projection/images at navigation start, unload, and disposal.</summary>

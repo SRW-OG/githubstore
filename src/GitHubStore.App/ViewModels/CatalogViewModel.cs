@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitHubStore.App.Services.Ai;
+using GitHubStore.App.Services.Download;
 using GitHubStore.App.Services.Localization;
 using GitHubStore.Core.Abstractions;
 using GitHubStore.Core.Catalog;
@@ -12,11 +13,15 @@ using SortKey = GitHubStore.Core.Abstractions.SortKey;
 
 namespace GitHubStore.App.ViewModels;
 
+public enum CatalogQuickFilter { All, PortableOnly, InstalledOnly }
+
 /// <summary>由 UI 线程调用；目录服务独立于 WinUI，过期请求不能覆盖当前状态。</summary>
 public sealed partial class CatalogViewModel : ObservableObject, IDisposable
 {
     private readonly ICatalogService _catalog;
     private readonly ISearchService _search;
+    private readonly IManagedAppLauncher? _launcher;
+    private readonly ScreenshotDiskCache? _screenshotCache;
     private CancellationTokenSource? _loadCancellation;
     private CancellationTokenSource? _detailCancellation;
     private readonly CancellationTokenSource _lifetime = new();
@@ -30,16 +35,24 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     public CatalogViewModel(ICatalogService catalog, ISearchService search, LocalizationService? text = null,
         DownloadsViewModel? downloads = null, GitHubStore.App.Services.Ai.IReadmeSummaryService? readmeSummary = null,
         InstallationViewModel? installation = null, GitHubStore.App.Services.Ai.IAiAssistantService? assistant = null,
-        GitHubStore.App.Services.Ai.IChineseReadmeService? chineseReadme = null)
+        GitHubStore.App.Services.Ai.IChineseReadmeService? chineseReadme = null,
+        IManagedAppLauncher? launcher = null, ScreenshotDiskCache? screenshotCache = null)
     {
         _catalog = catalog;
+        _launcher = launcher;
+        _screenshotCache = screenshotCache;
         _chineseReadme = chineseReadme;
         _assistant = assistant;
         _readmeSummary = readmeSummary;
         _search = search;
         Downloads = downloads;
         Installation = installation;
-        if (Installation is not null) Installation.PropertyChanged += OnInstallationChanged;
+        if (Installation is not null)
+        {
+            Installation.PropertyChanged += OnInstallationChanged;
+            Installation.InstallStateChanged += OnInstallStateChanged;
+            Installation.InstallCompleted += OnInstallCompleted;
+        }
         Text = text ?? new LocalizationService();
         if (text is null) Text.ApplyLanguage("zh-CN");
         Text.LanguageChanged += OnLanguageChanged;
@@ -50,10 +63,66 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     public LocalizationService Text { get; }
     public DownloadsViewModel? Downloads { get; }
     public InstallationViewModel? Installation { get; }
-    public bool CanInstallSelected => Installation is not null && SelectedAsset is not null && !Installation.IsInstalling;
+    public bool CanInstallSelected => Installation is not null && SelectedAsset is not null
+        && (SelectedDetail is null || !Installation.IsAppQueuedOrInstalling(SelectedDetail.App.Id));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilterAll), nameof(IsFilterPortable), nameof(IsFilterInstalled))]
+    private CatalogQuickFilter _quickFilter = CatalogQuickFilter.All;
+    public bool IsFilterAll => QuickFilter == CatalogQuickFilter.All;
+    public bool IsFilterPortable => QuickFilter == CatalogQuickFilter.PortableOnly;
+    public bool IsFilterInstalled => QuickFilter == CatalogQuickFilter.InstalledOnly;
+
+    [RelayCommand]
+    private Task SetQuickFilterAsync(string? filterName, CancellationToken ct)
+    {
+        var next = filterName switch
+        {
+            "portable" => CatalogQuickFilter.PortableOnly,
+            "installed" => CatalogQuickFilter.InstalledOnly,
+            _ => CatalogQuickFilter.All,
+        };
+        if (QuickFilter == next) return Task.CompletedTask;
+        QuickFilter = next;
+        return ReloadFromFirstPageAsync(ct);
+    }
+
+    public async Task LaunchInstalledCardAsync(CatalogCardViewModel card, CancellationToken ct = default)
+    {
+        if (_disposed || _launcher is null || string.IsNullOrWhiteSpace(card.InstalledInstallId)) return;
+        ErrorMessage = string.Empty;
+        var result = await _launcher.LaunchAsync(card.InstalledInstallId, ct);
+        if (!result.Started && !_disposed)
+            ErrorMessage = Text["ActionFailed"].Replace("{0}", result.ErrorCode ?? "launch_failed", StringComparison.Ordinal);
+    }
+
     private void OnInstallationChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(InstallationViewModel.IsInstalling)) OnPropertyChanged(nameof(CanInstallSelected));
+        if (args.PropertyName is nameof(InstallationViewModel.IsInstalling) or nameof(InstallationViewModel.QueuedCount))
+            OnPropertyChanged(nameof(CanInstallSelected));
+    }
+
+    private void OnInstallStateChanged(object? sender, AppId appId)
+    {
+        if (_disposed) return;
+        OnPropertyChanged(nameof(CanInstallSelected));
+        SyncCardInstallActivity(appId);
+    }
+
+    private void OnInstallCompleted(object? sender, (AppId AppId, AppInstallResult Result) e)
+    {
+        if (_disposed) return;
+        _ = HandleInstallCompletedAsync(e);
+    }
+
+    private async Task HandleInstallCompletedAsync((AppId AppId, AppInstallResult Result) e)
+    {
+        if (e.Result.Succeeded)
+        {
+            try { await RefreshInstalledCardStatesAsync(_lifetime.Token); }
+            catch (Exception) { }
+        }
+        if (!_disposed) SyncCardInstallActivity(e.AppId);
     }
     public AppInstallRequest? CreateInstallRequest() => SelectedDetail is { } detail && LatestRelease is { } release
         && SelectedAsset is { } selected ? new AppInstallRequest { App = detail.App, Release = release, Asset = selected.Asset, PackagePolicy = detail.PackagePolicy } : null;
@@ -271,6 +340,7 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
             int total;
             bool hasMore;
             var paged = IsPagedView;
+            var filterActive = QuickFilter != CatalogQuickFilter.All;
             _searchResults = !string.IsNullOrWhiteSpace(SearchText);
             if (_searchResults)
             {
@@ -280,11 +350,12 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
                     Limit = 500,
                     IncludeRemote = false
                 }, token);
+                var filtered = filterActive ? await ApplyQuickFilterAsync(result.Items, token) : result.Items;
                 // 本地搜索单次返回全部可显示结果；进入当前页前先在内存中切片。
-                total = result.Total > 0 ? Math.Min(result.Total, result.Items.Count) : result.Items.Count;
+                total = filterActive ? filtered.Count : (result.Total > 0 ? Math.Min(result.Total, filtered.Count) : filtered.Count);
                 items = paged
-                    ? result.Items.Skip(PageOffsetFor(total)).Take(PageSize).ToArray()
-                    : result.Items;
+                    ? filtered.Skip(PageOffsetFor(total)).Take(PageSize).ToArray()
+                    : filtered;
                 hasMore = false;
             }
             else if (_ranking)
@@ -292,8 +363,26 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
                 // 排行榜服务目前返回前 60 名；在这份稳定快照上按 10 条分页。
                 var ranked = await _catalog.RankAsync(BoardKind.Stars, 60, token);
                 if (SortAscending) ranked = ranked.Reverse().ToArray();
+                if (filterActive) ranked = await ApplyQuickFilterAsync(ranked, token);
                 total = ranked.Count;
                 items = ranked.Skip(PageOffsetFor(total)).Take(PageSize).ToArray();
+                hasMore = false;
+            }
+            else if (filterActive)
+            {
+                var result = await _catalog.BrowseAsync(new CatalogQuery
+                {
+                    Category = SelectedCategory?.Id,
+                    Sort = Sort,
+                    SortAscending = SortAscending,
+                    Offset = 0,
+                    Limit = 1000
+                }, token);
+                var filtered = await ApplyQuickFilterAsync(result.Items, token);
+                total = filtered.Count;
+                items = paged
+                    ? filtered.Skip(PageOffsetFor(total)).Take(PageSize).ToArray()
+                    : filtered;
                 hasMore = false;
             }
             else
@@ -578,10 +667,52 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     private void UpdateStatus() => StatusMessage = Apps.Count == 0 ? Text["EmptyCatalog"]
         : string.Format(CultureInfo.CurrentCulture, Text["ShowingCount"], Apps.Count, _total);
 
+    private async Task<IReadOnlyList<CatalogApp>> ApplyQuickFilterAsync(IReadOnlyList<CatalogApp> source, CancellationToken ct)
+    {
+        if (QuickFilter == CatalogQuickFilter.All || source.Count == 0) return source;
+        if (QuickFilter == CatalogQuickFilter.InstalledOnly)
+        {
+            if (_launcher is null) return [];
+            var installed = (await _launcher.ListAsync(ct)).Select(x => x.AppId).ToHashSet();
+            return source.Where(app => installed.Contains(app.Id)).ToArray();
+        }
+        var portable = new List<CatalogApp>(source.Count);
+        foreach (var app in source)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var detail = await _catalog.GetAppAsync(app.Id, ct);
+                if (HasPortableAsset(detail)) portable.Add(app);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) { }
+        }
+        return portable;
+    }
+
+    private static bool HasPortableAsset(AppDetail detail)
+    {
+        if (detail.PackagePolicy?.InstallFormat is PackageInstallFormat.PortableArchive or PackageInstallFormat.PortableExecutable)
+            return true;
+        var release = DefaultAssetSelectionPolicy.SelectRelease(detail);
+        if (release is null) return false;
+        var repoKey = $"{detail.App.Owner}/{detail.App.Repo}";
+        return release.Assets.Any(asset =>
+            asset.Kind is AssetKind.ArchiveZip or AssetKind.PortableExe
+            || DefaultAssetSelectionPolicy.IsRecognizedPortable(asset, repoKey));
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        if (Installation is not null)
+        {
+            Installation.PropertyChanged -= OnInstallationChanged;
+            Installation.InstallStateChanged -= OnInstallStateChanged;
+            Installation.InstallCompleted -= OnInstallCompleted;
+        }
         CancelCards();
         CancelChineseReadme();
         ResetAssistantSearch();

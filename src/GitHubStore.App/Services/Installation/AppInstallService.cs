@@ -226,6 +226,7 @@ public sealed class AppInstallService : IAppInstallService
                 // fail on C:\ even when the wizard installs successfully under the user's profile.
                 ct.ThrowIfCancellationRequested();
                 InstallerProcessRequest processRequest;
+                var silentUpgrade = upgrade && snapshot.PreferSilentInstallerUpgrades;
                 if (extension == ".msi")
                 {
                     // 只读检查安装包本身，找出“公开”的安装根目录属性，让向导预填应用的目标目录。
@@ -234,6 +235,7 @@ public sealed class AppInstallService : IAppInstallService
                     var inspection = InspectMsi(package, ct);
                     productCode = inspection.ProductCode;
                     var arguments = new List<string> { "/i", package, "/norestart" };
+                    if (silentUpgrade) arguments.Add("/qn");
                     if (inspection.InstallRootProperty is { } rootProperty)
                     {
                         // 形如 INSTALL_ROOT=C:\githubapps\<app>；路径已由 SafePath 规范化。
@@ -253,12 +255,18 @@ public sealed class AppInstallService : IAppInstallService
                         installerKind = DetectExeInstallerKind(package);
                     processRequest = installerKind switch
                     {
-                        InstallerKind.Inno => new InstallerProcessRequest(package,
-                            new[] { "/DIR=" + target }, packageDirectory, true),
+                        InstallerKind.Inno => silentUpgrade
+                            ? new InstallerProcessRequest(package,
+                                new[] { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=" + target }, packageDirectory, true)
+                            : new InstallerProcessRequest(package,
+                                new[] { "/DIR=" + target }, packageDirectory, true),
                         // NSIS 要求 /D= 是最后一项且路径不能带引号（即使含空格）。
                         // ArgumentList 会为含空格参数加引号，因此这里提供原始命令行。
-                        InstallerKind.Nsis => new InstallerProcessRequest(package,
-                            new[] { "/D=" + target }, packageDirectory, true, "/D=" + target),
+                        InstallerKind.Nsis => silentUpgrade
+                            ? new InstallerProcessRequest(package,
+                                new[] { "/S", "/D=" + target }, packageDirectory, true, "/S /D=" + target)
+                            : new InstallerProcessRequest(package,
+                                new[] { "/D=" + target }, packageDirectory, true, "/D=" + target),
                         _ when SupportsDashDashDir(app) => new InstallerProcessRequest(package,
                             new[] { "--dir=" + target }, packageDirectory, true),
                         _ => new InstallerProcessRequest(package, Array.Empty<string>(), packageDirectory, true),

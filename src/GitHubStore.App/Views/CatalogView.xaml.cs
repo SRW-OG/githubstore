@@ -282,9 +282,16 @@ public sealed partial class CatalogView : UserControl, IDisposable
         _cardActionInProgress = true;
         try
         {
+            // 已安装且无更新：点击卡片主按钮直接打开应用。
+            if (card.IsInstalled && !card.HasUpdateAvailable)
+            {
+                await vm.LaunchInstalledCardAsync(card, _viewLifetime.Token);
+                return;
+            }
             await vm.SelectAsync(card.App, _viewLifetime.Token);
             if (vm.SelectedDetail?.App.Id != card.App.Id) return;
-            if (vm.CanInstallSelected && vm.CreateInstallRequest() is { } request) await ConfirmInstallAsync(vm, request);
+            if (vm.CanInstallSelected && vm.CreateInstallRequest() is { } request)
+                await ConfirmInstallAsync(vm, request, card.HasUpdateAvailable ? card.InstalledInstallId : null);
             else await ShowReadmeAsync(card, true);
         }
         catch (OperationCanceledException) { }
@@ -566,9 +573,10 @@ public sealed partial class CatalogView : UserControl, IDisposable
         catch (Exception ex) { ReportError(ex); }
     }
 
-    private async Task ConfirmInstallAsync(CatalogViewModel vm, AppInstallRequest request)
+    private async Task ConfirmInstallAsync(CatalogViewModel vm, AppInstallRequest request, string? upgradeInstallId = null)
     {
-        if (_disposed || _installConfirmationOpen || vm.Installation is not { } installation || installation.IsInstalling) return;
+        if (_disposed || _installConfirmationOpen || vm.Installation is not { } installation
+            || installation.IsAppQueuedOrInstalling(request.App.Id)) return;
         _installConfirmationOpen = true;
         try
         {
@@ -588,7 +596,7 @@ public sealed partial class CatalogView : UserControl, IDisposable
             dialog.PrimaryButtonClick += (_, _) => approved = true;
             dialog.CloseButtonClick += (_, _) => cancelled = true;
             await dialog.ShowAsync();
-            if (approved && !cancelled && !_disposed) await installation.InstallAsync(request, ChooseExecutableAsync);
+            if (approved && !cancelled && !_disposed) _ = installation.EnqueueOrInstallAsync(request, ChooseExecutableAsync, upgradeInstallId);
         }
         catch (Exception) { if (!_disposed) vm.ErrorMessage = vm.Text["InstallFailed"]; }
         finally { _installConfirmationOpen = false; }

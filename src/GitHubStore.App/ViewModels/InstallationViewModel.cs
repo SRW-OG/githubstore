@@ -10,6 +10,7 @@ namespace GitHubStore.App.ViewModels;
 public sealed partial class InstallationViewModel : ObservableObject, IDisposable
 {
     private readonly IAppInstallService _service;
+    private readonly Queue<QueuedInstall> _queue = new();
     private CancellationTokenSource? _current;
     private int _installGate;
     private bool _disposed;
@@ -17,6 +18,13 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
     private string? _errorKey;
     private bool _filesMayRemain;
     private bool _requiresRestart;
+
+    private sealed record QueuedInstall(AppInstallRequest Request,
+        Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? ChooseExecutable,
+        string? UpgradeInstallId);
+
+    public event EventHandler<AppId>? InstallStateChanged;
+    public event EventHandler<(AppId AppId, AppInstallResult Result)>? InstallCompleted;
 
     public InstallationViewModel(IAppInstallService service, LocalizationService text)
     {
@@ -37,7 +45,59 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _targetDirectory = string.Empty;
     [ObservableProperty] private string _executablePath = string.Empty;
+    [ObservableProperty] private AppId? _activeAppId;
+    [ObservableProperty] private string _activeAppName = string.Empty;
+    [ObservableProperty] private int _queuedCount;
     public bool CanCancel => !_disposed && IsInstalling && _current is { IsCancellationRequested: false };
+
+    public bool IsAppActive(AppId appId) => ActiveAppId == appId && IsInstalling;
+    public bool IsAppQueued(AppId appId) => _queue.Any(item => item.Request.App.Id == appId);
+    public bool IsAppQueuedOrInstalling(AppId appId) => IsAppActive(appId) || IsAppQueued(appId);
+
+    /// <summary>
+    /// 商店卡片与详情的排队安装入口：若当前空闲则立即安装，若已有任务在执行则自动排入顺序队列，
+    /// 避免用户边逛边点时直接报错 install_busy。
+    /// </summary>
+    public async Task EnqueueOrInstallAsync(AppInstallRequest request,
+        Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable = null,
+        string? upgradeInstallId = null)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(request);
+        if (IsAppQueuedOrInstalling(request.App.Id)) return;
+
+        if (Interlocked.CompareExchange(ref _installGate, 1, 0) != 0)
+        {
+            _queue.Enqueue(new QueuedInstall(request, chooseExecutable, upgradeInstallId));
+            QueuedCount = _queue.Count;
+            RefreshMessages();
+            InstallStateChanged?.Invoke(this, request.App.Id);
+            return;
+        }
+
+        await RunDrainLoopAsync(new QueuedInstall(request, chooseExecutable, upgradeInstallId));
+    }
+
+    private async Task RunDrainLoopAsync(QueuedInstall first)
+    {
+        var currentItem = first;
+        try
+        {
+            while (!_disposed)
+            {
+                await ExecuteSingleWithGateHeldAsync(currentItem.Request, currentItem.ChooseExecutable, currentItem.UpgradeInstallId);
+                if (_disposed || _queue.Count == 0) break;
+                currentItem = _queue.Dequeue();
+                QueuedCount = _queue.Count;
+                InstallStateChanged?.Invoke(this, currentItem.Request.App.Id);
+            }
+        }
+        finally
+        {
+            QueuedCount = _queue.Count;
+            Interlocked.Exchange(ref _installGate, 0);
+        }
+    }
 
     public string GetTargetDirectory(CatalogApp app) => _service.GetTargetDirectory(app);
 
@@ -50,8 +110,25 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
         if (Interlocked.CompareExchange(ref _installGate, 1, 0) != 0)
             throw new InvalidOperationException(Text["InstallBusy"]);
 
+        try
+        {
+            await ExecuteSingleWithGateHeldAsync(request, chooseExecutable, upgradeInstallId: null);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _installGate, 0);
+        }
+    }
+
+    private async Task ExecuteSingleWithGateHeldAsync(AppInstallRequest request,
+        Func<IReadOnlyList<string>, CancellationToken, Task<string?>>? chooseExecutable,
+        string? upgradeInstallId)
+    {
         using var cancellation = new CancellationTokenSource();
         _current = cancellation;
+        ActiveAppId = request.App.Id;
+        ActiveAppName = request.App.DisplayName;
+        AppInstallResult? completedResult = null;
         try
         {
             _statusKey = "InstallPreparing";
@@ -65,6 +142,7 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
             IsInstalling = true;
             RefreshMessages();
             NotifyCancellationChanged();
+            InstallStateChanged?.Invoke(this, request.App.Id);
             TargetDirectory = GetTargetDirectory(request.App);
 
             // Progress captures the caller's SynchronizationContext, including the WinUI UI context.
@@ -75,8 +153,10 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
                 IsIndeterminate = update.Percent is not { } value || !double.IsFinite(value);
                 if (!IsIndeterminate) Percent = Math.Clamp(update.Percent!.Value, 0, 100);
                 RefreshMessages();
+                InstallStateChanged?.Invoke(this, request.App.Id);
             });
-            var result = await _service.InstallAsync(request, progress, chooseExecutable, cancellation.Token);
+            var result = await _service.InstallAsync(request, progress, chooseExecutable, cancellation.Token, upgradeInstallId);
+            completedResult = result;
             if (!IsCurrent(cancellation)) return;
 
             // A cancelled external installer may still have written files. Preserve the service's warning.
@@ -124,12 +204,17 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
         finally
         {
             if (ReferenceEquals(_current, cancellation)) _current = null;
+            var finishedAppId = request.App.Id;
             if (!_disposed)
             {
                 IsInstalling = false;
+                ActiveAppId = null;
+                ActiveAppName = string.Empty;
                 NotifyCancellationChanged();
+                InstallStateChanged?.Invoke(this, finishedAppId);
+                if (completedResult is not null)
+                    InstallCompleted?.Invoke(this, (finishedAppId, completedResult));
             }
-            Interlocked.Exchange(ref _installGate, 0);
         }
     }
 
@@ -166,7 +251,12 @@ public sealed partial class InstallationViewModel : ObservableObject, IDisposabl
 
     private void RefreshMessages()
     {
-        StatusMessage = _statusKey is null ? string.Empty : Text[_statusKey];
+        var baseStatus = _statusKey is null ? string.Empty : Text[_statusKey];
+        if (IsInstalling && !string.IsNullOrWhiteSpace(ActiveAppName) && !string.IsNullOrEmpty(baseStatus))
+            baseStatus = $"{ActiveAppName} · {baseStatus}";
+        if (QueuedCount > 0)
+            baseStatus = Join(baseStatus, Text.Format("InstallQueuePendingCount", QueuedCount));
+        StatusMessage = baseStatus;
         if (_requiresRestart) StatusMessage = Join(StatusMessage, Text["InstallRestartRequired"]);
         if (_filesMayRemain) StatusMessage = Join(StatusMessage, Text["InstallFilesMayRemain"]);
         ErrorMessage = _errorKey is null ? string.Empty : Text[_errorKey];

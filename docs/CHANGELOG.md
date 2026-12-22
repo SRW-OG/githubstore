@@ -4,8 +4,17 @@
 
 本文记录截至 2026-12-22 的功能变化。
 
-## 2026-12-22 — 配置管理优化、翻页排序增强与卸载元数据记录
+## 0.1.45 — 商店体验三大升级、配置管理优化、翻页排序增强与卸载元数据记录（2026-12-22）
 
+- **软件库卡片状态联动与自动排队安装**：
+  - `CatalogCardViewModel` 与 `CatalogViewModel.Cards` 关联本地安装记录，卡片主按钮自动切换为“安装 / 打开 / 更新 / 排队中 / 安装中”，已安装且无更新时点击直接一键启动。
+  - `InstallationViewModel` 新增 `EnqueueOrInstallAsync` 顺序安装队列，允许边逛边点多个应用自动排队安装，并在卡片操作区实时展示迷你进度条与阶段提示。
+- **预览图磁盘缓存与快速筛选胶囊**：
+  - 新增 `ScreenshotDiskCache`（`%LOCALAPPDATA%\GitHubStore\cache\screenshots-v1\`，单张上限 15 MiB、总容量上限 200 MiB 自动 LRU 淘汰），配合 `DecodePixelWidth = 440` 减少重复联网拉图与内存占用。
+  - 软件库搜索栏下方新增“全部 / 绿色便携 / 已安装”快速筛选胶囊按钮。
+- **后台免配额更新角标与已知安装器可选静默更新**：
+  - 应用启动后通过 `InstalledViewModel.BackgroundCheckForUpdatesAsync` 在后台低优先级检查更新，在侧栏“已安装”导航项上展示 `InfoBadge` 待更新数量角标。
+  - 设置页新增“已知安装器静默更新（MSI / Inno / NSIS）”开关（默认关闭）；开启后，升级已知 MSI（`/qn`）、Inno（`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART`）、NSIS（`/S`）安装器时自动静默执行，并纳入已安装页“全部更新”批量队列。
 - **配置管理优化**：
   - 移除 `AppPreferences`、`PreferencesService`、`SettingsViewModel` 及测试中已失效的 `EnableP2P`、`Aria2ExecutablePath`、`XgetInstance` 字段与校验死代码（保持旧 JSON 配置文件向后兼容）。
   - 设置页标题栏新增“有未保存的更改”徽章，实时反映目录、网络、GitHub 令牌、AI、PowerShell 等分区的未保存草稿状态。

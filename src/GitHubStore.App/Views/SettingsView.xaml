@@ -136,6 +136,11 @@
                                       IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="UseAcceleratorCheckBox" />
                             <TextBlock Text="{Binding Text[SettingsAcceleratorHint]}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
+                        <StackPanel Spacing="2">
+                            <CheckBox Content="{Binding Text[SettingsSilentUpgrades]}" IsChecked="{Binding PreferSilentInstallerUpgrades, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanApply}" AutomationProperties.AutomationId="PreferSilentUpgradesCheckBox" />
+                            <TextBlock Text="{Binding Text[SettingsSilentUpgradesHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                        </StackPanel>
                         <StackPanel Spacing="10" Visibility="{Binding IsProxyEnabled, Converter={StaticResource BooleanToVisibility}}">
                             <Border Height="1" Background="{ThemeResource CardStrokeColorDefaultBrush}" />
                             <Grid ColumnSpacing="12">

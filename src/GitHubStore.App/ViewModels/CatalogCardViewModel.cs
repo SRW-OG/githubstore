@@ -20,14 +20,24 @@ public sealed class CatalogCardViewModel : ObservableObject, IDisposable
     private bool _isScreenshotLoading;
     private bool _disposed;
     private int _screenshotVersion;
+    private string? _installedInstallId;
+    private string? _installedVersion;
+    private bool _isQueued;
+    private bool _isInstalling;
+    private double _installProgressPercent;
+    private bool _isInstallProgressIndeterminate = true;
+    private string _installProgressText = string.Empty;
 
     public CatalogCardViewModel(AppDetail detail, bool english = false,
-        Func<CancellationToken, Task<Uri?>>? screenshotLoader = null, CancellationToken scopeToken = default)
+        Func<CancellationToken, Task<Uri?>>? screenshotLoader = null, CancellationToken scopeToken = default,
+        string? installedInstallId = null, string? installedVersion = null)
     {
         App = detail.App;
         _english = english;
         _screenshotLoader = screenshotLoader;
         _scopeToken = scopeToken;
+        _installedInstallId = string.IsNullOrWhiteSpace(installedInstallId) ? null : installedInstallId;
+        _installedVersion = string.IsNullOrWhiteSpace(installedVersion) ? null : installedVersion;
         RepositoryUri = SafeRepositoryUri(App);
         var original = App.Description?.Trim() ?? string.Empty;
         var curated = detail.DescriptionOverride?.Trim()
@@ -81,8 +91,50 @@ public sealed class CatalogCardViewModel : ObservableObject, IDisposable
     public string UpdatedLabel => Label("最近代码更新", "Latest code update");
     public string VersionLabel => Label("最新版本", "Latest version");
     public string ScreenshotLabel => Label("软件截图", "Application screenshot");
-    public string InstallLabel => Label("安装", "Install");
+    public string? InstalledInstallId => _installedInstallId;
+    public bool IsInstalled => _installedInstallId is not null;
+    public bool HasUpdateAvailable => IsInstalled
+        && !string.IsNullOrWhiteSpace(_installedVersion)
+        && !string.IsNullOrWhiteSpace(LatestVersion)
+        && GitHubStore.Core.Catalog.VersionComparer.Relate(
+            new GitHubStore.Core.Abstractions.Version { Raw = _installedVersion, Scheme = VersionScheme.Opaque },
+            LatestVersion) == GitHubStore.Core.Catalog.VersionRelation.Newer;
+    public bool IsQueuedOrInstalling => _isQueued || _isInstalling;
+    public bool CanTriggerPrimaryAction => !IsQueuedOrInstalling;
+    public double InstallProgressPercent => _installProgressPercent;
+    public bool IsInstallProgressIndeterminate => _isInstallProgressIndeterminate;
+    public string InstallProgressText => _installProgressText;
+    public string InstallLabel => _isInstalling ? Label("安装中", "Installing")
+        : _isQueued ? Label("排队中", "Queued")
+        : HasUpdateAvailable ? Label("更新", "Update")
+        : IsInstalled ? Label("打开", "Open")
+        : Label("安装", "Install");
     public string MoreLabel => Label("更多", "More");
+
+    public void UpdateInstalledState(string? installId, string? installedVersion)
+    {
+        _installedInstallId = string.IsNullOrWhiteSpace(installId) ? null : installId;
+        _installedVersion = string.IsNullOrWhiteSpace(installedVersion) ? null : installedVersion;
+        OnPropertyChanged(nameof(InstalledInstallId));
+        OnPropertyChanged(nameof(IsInstalled));
+        OnPropertyChanged(nameof(HasUpdateAvailable));
+        OnPropertyChanged(nameof(InstallLabel));
+    }
+
+    public void UpdateInstallActivity(bool isInstalling, bool isQueued, double percent, bool indeterminate, string progressText)
+    {
+        _isInstalling = isInstalling;
+        _isQueued = isQueued;
+        _installProgressPercent = percent;
+        _isInstallProgressIndeterminate = indeterminate;
+        _installProgressText = progressText;
+        OnPropertyChanged(nameof(IsQueuedOrInstalling));
+        OnPropertyChanged(nameof(CanTriggerPrimaryAction));
+        OnPropertyChanged(nameof(InstallProgressPercent));
+        OnPropertyChanged(nameof(IsInstallProgressIndeterminate));
+        OnPropertyChanged(nameof(InstallProgressText));
+        OnPropertyChanged(nameof(InstallLabel));
+    }
     public string DescriptionLabel => _descriptionIsSource ? Label("来源", "Source") : Label("软件介绍", "Description");
     public Uri? ScreenshotUri
     {
@@ -132,7 +184,7 @@ public sealed class CatalogCardViewModel : ObservableObject, IDisposable
             var uri = await _screenshotLoader!(cancellation.Token).WaitAsync(cancellation.Token);
             if (!IsCurrent()) return;
             _screenshotAttempted = true;
-            ScreenshotUri = SafeImageUri(uri?.AbsoluteUri);
+            ScreenshotUri = SafeImageOrCachedFileUri(uri);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -198,4 +250,16 @@ public sealed class CatalogCardViewModel : ObservableObject, IDisposable
     internal static Uri? SafeImageUri(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
         && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo) && uri.IsDefaultPort
         && !uri.IsLoopback && Uri.CheckHostName(uri.Host) == UriHostNameType.Dns ? uri : null;
+
+    internal static Uri? SafeImageOrCachedFileUri(Uri? uri)
+    {
+        if (uri is null) return null;
+        if (uri.IsFile)
+        {
+            var ext = Path.GetExtension(uri.LocalPath).ToLowerInvariant();
+            return ext is ".png" or ".jpg" or ".jpeg" or ".webp" or ".gif" or ".bmp" or ".ico" && File.Exists(uri.LocalPath)
+                ? uri : null;
+        }
+        return SafeImageUri(uri.AbsoluteUri);
+    }
 }

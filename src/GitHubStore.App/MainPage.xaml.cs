@@ -56,6 +56,7 @@ public sealed partial class MainPage : Page, IDisposable
             if (_disposed) return;
             RebuildCategoryItems();
             _viewModel.Text.LanguageChanged += OnLanguageChanged;
+            _ = _viewModel.Installed.BackgroundCheckForUpdatesAsync(_lifetime.Token);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)

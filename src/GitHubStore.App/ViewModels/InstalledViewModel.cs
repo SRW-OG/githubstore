@@ -101,12 +101,14 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     private readonly IInstalledProgramService _service;
     private readonly GitHubStore.App.Services.Installation.PortableUpgradeService? _upgrades;
     private readonly IAppInstallService? _appInstall;
+    private readonly GitHubStore.App.Services.Preferences.PreferencesService? _preferences;
     private readonly CancellationTokenSource _lifetime = new();
     private CancellationTokenSource? _scanCancellation;
     private int _scanVersion;
     private bool _uninstallInProgress;
     private bool _disposed;
     private bool _loadedOnce;
+    private bool _backgroundCheckedOnce;
     private string? _rollbackInstallId;
     /// <summary>当前选中项已找到的候选更新；null 表示还没查或确实没有。</summary>
     private GitHubStore.App.Services.Installation.PortableUpgradeCandidate? _updateCandidate;
@@ -118,12 +120,14 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     public InstalledViewModel(IInstalledProgramService service, LocalizationService text,
         GitHubStore.App.Services.Ai.IAiAssistantService? aiAssistant = null,
         GitHubStore.App.Services.Installation.PortableUpgradeService? upgrades = null,
-        IAppInstallService? appInstall = null)
+        IAppInstallService? appInstall = null,
+        GitHubStore.App.Services.Preferences.PreferencesService? preferences = null)
     {
         _service = service;
         _ = aiAssistant;
         _upgrades = upgrades;
         _appInstall = appInstall;
+        _preferences = preferences;
         Text = text;
         Text.LanguageChanged += OnLanguageChanged;
         RebuildSortOptions();
@@ -142,6 +146,10 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     private bool _isBusy;
     [ObservableProperty] private double _updateProgressPercent;
     [ObservableProperty] private bool _isUpdateProgressIndeterminate = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvailableUpdates))]
+    private int _availableUpdateCount;
+    public bool HasAvailableUpdates => AvailableUpdateCount > 0;
     [ObservableProperty] private string _errorMessage = string.Empty;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty]
@@ -200,6 +208,29 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         if (_loadedOnce || _disposed) return;
         _loadedOnce = true;
         await RescanCoreAsync(forceProbe: false, ct);
+    }
+
+    /// <summary>
+    /// 启动后低优先级后台免配额检查已安装软件的可用更新，仅点亮侧栏角标，不阻塞界面。
+    /// </summary>
+    public async Task BackgroundCheckForUpdatesAsync(CancellationToken ct = default)
+    {
+        if (_disposed || _backgroundCheckedOnce || _upgrades is null) return;
+        _backgroundCheckedOnce = true;
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+            await Task.Delay(TimeSpan.FromSeconds(3), linked.Token);
+            if (_disposed || _loadedOnce || IsBusy || _uninstallInProgress) return;
+            var programs = await _service.ScanAsync(linked.Token);
+            if (_disposed || _loadedOnce) return;
+            var items = programs.Select(p => new InstalledProgramListItem(p, Text)).ToArray();
+            await InspectInstalledItemsAsync(items, forceProbe: false, linked.Token);
+            if (_disposed || _loadedOnce) return;
+            AvailableUpdateCount = items.Count(item => item.CanUpdate);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception) { /* 后台角标检查失败静默忽略，不影响主流程 */ }
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -588,13 +619,24 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
         NotifyUpdateAllChanged();
     }
 
-    public int UpdateablePortableCount => _allInstalledItems.Count(item => item.Candidate is { IsInstaller: false });
+    private bool IsBatchUpgradeEligible(InstalledProgramListItem item)
+    {
+        if (item.Candidate is not { } candidate || string.IsNullOrWhiteSpace(item.Program.SourceKeyPath)) return false;
+        if (!candidate.IsInstaller) return true;
+        if (_appInstall is null || _preferences?.Current.PreferSilentInstallerUpgrades != true) return false;
+        var ext = Path.GetExtension(candidate.Asset.Name);
+        return ext.Equals(".msi", StringComparison.OrdinalIgnoreCase)
+            || candidate.Asset.Installer is InstallerKind.Msi or InstallerKind.Inno or InstallerKind.Nsis;
+    }
+
+    public int UpdateablePortableCount => _allInstalledItems.Count(IsBatchUpgradeEligible);
 
     public bool CanUpdateAll => !_disposed && !IsBusy && !_uninstallInProgress && _upgrades is not null
         && UpdateablePortableCount > 0;
 
     private void NotifyUpdateAllChanged()
     {
+        AvailableUpdateCount = _allInstalledItems.Count(item => item.CanUpdate);
         OnPropertyChanged(nameof(UpdateablePortableCount));
         OnPropertyChanged(nameof(CanUpdateAll));
     }
@@ -826,7 +868,7 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
     {
         if (_disposed || IsBusy || _uninstallInProgress || _upgrades is null) return (0, 0);
         var targets = _allInstalledItems
-            .Where(item => item.Candidate is { IsInstaller: false } && !string.IsNullOrWhiteSpace(item.Program.SourceKeyPath))
+            .Where(IsBatchUpgradeEligible)
             .Select(item => (item.Program, Candidate: item.Candidate!))
             .ToArray();
         if (targets.Length == 0) return (0, 0);
@@ -848,6 +890,28 @@ public sealed partial class InstalledViewModel : ObservableObject, IDisposable
                 IsUpdateProgressIndeterminate = true;
                 UpdateProgressPercent = 0;
                 StatusMessage = Text.Format("InstalledUpdateAllProgress", step, targets.Length, program.DisplayName);
+                if (candidate.IsInstaller && _appInstall is not null)
+                {
+                    var installProgress = new Progress<AppInstallProgress>(update =>
+                    {
+                        if (_disposed || cancellation.IsCancellationRequested) return;
+                        UpdateInstallProgress($"({step}/{targets.Length}) {program.DisplayName}", update);
+                    });
+                    var installResult = await _appInstall.InstallAsync(new AppInstallRequest
+                    {
+                        App = candidate.App, Release = candidate.Release, Asset = candidate.Asset,
+                        PackagePolicy = candidate.PackagePolicy,
+                    }, progress: installProgress, chooseExecutable: null, ct: cancellation.Token,
+                        upgradeInstallId: program.SourceKeyPath);
+                    if (installResult.Succeeded) succeeded++;
+                    else
+                    {
+                        failed++;
+                        var key = InstallationViewModel.ErrorKey(installResult.ErrorCode);
+                        lastError = $"{program.DisplayName}：{(key == "InstallFailed" ? Text["InstalledUpdateFailed"] : Text[key])}";
+                    }
+                    continue;
+                }
                 var progress = new Progress<GitHubStore.App.Services.Installation.PortableUpgradeProgress>(update =>
                 {
                     if (_disposed || cancellation.IsCancellationRequested) return;

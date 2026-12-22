@@ -34,6 +34,10 @@
             </NavigationViewItem>
             <NavigationViewItem Content="{Binding Text[NavInstalled]}" Tag="installed">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE7B8;" /></NavigationViewItem.Icon>
+                <NavigationViewItem.InfoBadge>
+                    <InfoBadge Value="{Binding Installed.AvailableUpdateCount}"
+                               Visibility="{Binding Installed.HasAvailableUpdates, Converter={StaticResource BooleanToVisibility}}" />
+                </NavigationViewItem.InfoBadge>
             </NavigationViewItem>
             <NavigationViewItem Content="{Binding Text[NavSources]}" Tag="sources">
                 <NavigationViewItem.Icon><FontIcon Glyph="&#xE774;" /></NavigationViewItem.Icon>

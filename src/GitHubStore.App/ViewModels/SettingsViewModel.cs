@@ -181,6 +181,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool HasUnsavedNetwork => IsInitialized && (
         DownloadEngine != Preferences.Current.DownloadEngine
         || UseAccelerator != Preferences.Current.UseAccelerator
+        || PreferSilentInstallerUpgrades != Preferences.Current.PreferSilentInstallerUpgrades
         || ProxyKind != Preferences.Current.ProxyKind
         || !string.Equals(NullIfBlank(ProxyHost), Preferences.Current.ProxyHost, StringComparison.OrdinalIgnoreCase)
         || !string.Equals(ProxyPort.Trim(), Preferences.Current.ProxyPort > 0 ? Preferences.Current.ProxyPort.ToString(CultureInfo.InvariantCulture) : string.Empty, StringComparison.Ordinal)
@@ -204,7 +205,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         base.OnPropertyChanged(e);
         if (e.PropertyName is nameof(DownloadCacheDirectory) or nameof(InstallRootDirectory)
-            or nameof(DownloadEngine) or nameof(UseAccelerator) or nameof(ProxyKind) or nameof(ProxyHost) or nameof(ProxyPort) or nameof(ProxyUserName) or nameof(ProxyPassword)
+            or nameof(DownloadEngine) or nameof(UseAccelerator) or nameof(PreferSilentInstallerUpgrades) or nameof(ProxyKind) or nameof(ProxyHost) or nameof(ProxyPort) or nameof(ProxyUserName) or nameof(ProxyPassword)
             or nameof(GitHubToken) or nameof(AiEndpoint) or nameof(AiModel) or nameof(AiApiKey) or nameof(PowerShell7Path) or nameof(IsInitialized))
         {
             NotifyUnsavedState();
@@ -319,6 +320,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>首选下载引擎；内置组件不可用时报告错误，不自动切换引擎。</summary>
     [ObservableProperty] private DownloadEngine _downloadEngine = DownloadEngine.Http;
     [ObservableProperty] private bool _useAccelerator;
+    [ObservableProperty] private bool _preferSilentInstallerUpgrades;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProxyEnabled))]
     [NotifyPropertyChangedFor(nameof(CanEditProxy))]
@@ -540,6 +542,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         DownloadEngine = DownloadEngine,
         UseAccelerator = UseAccelerator,
+        PreferSilentInstallerUpgrades = PreferSilentInstallerUpgrades,
         ProxyKind = ProxyKind,
         ProxyHost = NullIfBlank(ProxyHost),
         ProxyPort = ParseProxyPort(),
@@ -607,6 +610,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         var current = Preferences.Current;
         DownloadEngine = current.DownloadEngine;
         UseAccelerator = current.UseAccelerator;
+        PreferSilentInstallerUpgrades = current.PreferSilentInstallerUpgrades;
         ProxyKind = current.ProxyKind;
         ProxyHost = current.ProxyHost ?? string.Empty;
         ProxyPort = current.ProxyPort > 0 ? current.ProxyPort.ToString(CultureInfo.InvariantCulture) : string.Empty;
