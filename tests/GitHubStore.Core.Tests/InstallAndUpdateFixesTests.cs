@@ -379,6 +379,73 @@ public sealed class InstallAndUpdateFixesTests
     }
 
     [Fact]
+    public async Task AppInstallService_RecordsRegistryKeyAndUninstallString_AndRegisteredUninstallMatchesByKey()
+    {
+        using var f = new InstallFixture("MyTool", "demo", "my-tool");
+        f.Download.Bytes = Pe();
+        var target = Path.Combine(f.Root, "MyTool");
+        var uninstallerPath = Path.Combine(target, "unins000.exe");
+        var service = f.Service((process, _) =>
+        {
+            Directory.CreateDirectory(target);
+            File.WriteAllBytes(Path.Combine(target, "mytool.exe"), Pe());
+            File.WriteAllBytes(uninstallerPath, Pe());
+            // 注册表 DisplayName 与应用名/仓库名完全不同，仅通过目录和安装前后快照识别
+            f.InstalledPrograms.Add(new RegisteredUninstaller(
+                "CurrentUser:Registry64:CompletelyDifferentAppKey",
+                "Completely Different Brand Name",
+                target,
+                "\"" + uninstallerPath + "\" /SILENT",
+                PerMachine: false));
+            return Task.FromResult(new InstallerProcessResult(0));
+        });
+
+        var result = await service.InstallAsync(f.Request("mytool-setup.exe"));
+
+        Assert.True(result.Succeeded, result.ErrorCode);
+        var entry = Assert.Single(await f.Launcher.ListAsync());
+        var receipt = await f.Launcher.GetAsync(entry.InstallId);
+        Assert.NotNull(receipt);
+        Assert.Equal("CurrentUser:Registry64:CompletelyDifferentAppKey", receipt!.RegistryKey);
+        Assert.Equal("\"" + uninstallerPath + "\" /SILENT", receipt.UninstallString);
+
+        var registeredService = new RegisteredUninstallService(f.Launcher, () => f.InstalledPrograms);
+        var found = registeredService.Find(receipt, entry.DisplayName);
+        Assert.NotNull(found);
+        Assert.Equal("CurrentUser:Registry64:CompletelyDifferentAppKey", found!.Key);
+    }
+
+    [Fact]
+    public async Task AppInstallService_RecordsBundledUninstallerPath_WhenNoRegistryEntry()
+    {
+        using var f = new InstallFixture("LocalApp", "demo", "local-app");
+        f.Download.Bytes = Pe();
+        var target = Path.Combine(f.Root, "LocalApp");
+        var uninstallerPath = Path.Combine(target, "unins000.exe");
+        var service = f.Service((process, _) =>
+        {
+            Directory.CreateDirectory(target);
+            File.WriteAllBytes(Path.Combine(target, "localapp.exe"), Pe());
+            File.WriteAllBytes(uninstallerPath, Pe());
+            return Task.FromResult(new InstallerProcessResult(0));
+        });
+
+        var result = await service.InstallAsync(f.Request("localapp-setup.exe"));
+
+        Assert.True(result.Succeeded, result.ErrorCode);
+        var entry = Assert.Single(await f.Launcher.ListAsync());
+        var receipt = await f.Launcher.GetAsync(entry.InstallId);
+        Assert.NotNull(receipt);
+        Assert.Null(receipt!.RegistryKey);
+        Assert.Equal("\"" + uninstallerPath + "\"", receipt.UninstallString);
+
+        var bundledService = new BundledUninstallerService(f.Launcher);
+        var found = bundledService.Find(receipt);
+        Assert.NotNull(found);
+        Assert.Equal(uninstallerPath, found!.FileName, ignoreCase: true);
+    }
+
+    [Fact]
     public void GitHubResponseParser_ParsesX86_64AssetAsAmd64()
     {
         var repoJson = """

@@ -32,6 +32,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="{Binding Text[SearchPlaceholder]}"
                             Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -39,6 +40,14 @@
                             AutomationProperties.Name="{Binding Text[SearchName]}" />
             <ComboBox x:Name="SortSelector" Grid.Column="1" SelectionChanged="OnSortChanged" MinWidth="156"
                       VerticalAlignment="Center" AutomationProperties.Name="{Binding Text[Sort]}" />
+            <Button Grid.Column="2" Command="{Binding ToggleSortDirectionCommand}" VerticalAlignment="Center"
+                    AutomationProperties.Name="{Binding SortDirectionLabel}"
+                    AutomationProperties.AutomationId="CatalogSortDirectionButton">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="{Binding SortDirectionGlyph}" FontSize="12" />
+                    <TextBlock Text="{Binding SortDirectionLabel}" FontSize="12" />
+                </StackPanel>
+            </Button>
         </Grid>
 
         <!-- 搜索错误反馈 -->
@@ -251,6 +260,14 @@
                         Visibility="{Binding HasMore, Converter={StaticResource BooleanToVisibility}}" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                             Visibility="{Binding IsPaginationVisible, Converter={StaticResource BooleanToVisibility}}">
+                    <Button Command="{Binding FirstPageCommand}" IsEnabled="{Binding CanGoToPreviousPage}"
+                            AutomationProperties.Name="{Binding Text[FirstPage]}"
+                            AutomationProperties.AutomationId="CatalogFirstPageButton">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE892;" FontSize="11" />
+                            <TextBlock Text="{Binding Text[FirstPage]}" FontSize="12" />
+                        </StackPanel>
+                    </Button>
                     <Button Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanGoToPreviousPage}"
                             AutomationProperties.Name="{Binding Text[PreviousPage]}"
                             AutomationProperties.AutomationId="CatalogPreviousPageButton">
@@ -269,6 +286,14 @@
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="{Binding Text[NextPage]}" FontSize="12" />
                             <FontIcon Glyph="&#xE76C;" FontSize="11" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding LastPageCommand}" IsEnabled="{Binding CanGoToNextPage}"
+                            AutomationProperties.Name="{Binding Text[LastPage]}"
+                            AutomationProperties.AutomationId="CatalogLastPageButton">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Text[LastPage]}" FontSize="12" />
+                            <FontIcon Glyph="&#xE893;" FontSize="11" />
                         </StackPanel>
                     </Button>
                 </StackPanel>

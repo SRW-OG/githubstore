@@ -39,13 +39,16 @@ public sealed class BundledUninstallerService
         {
             var directory = Path.GetFullPath(receipt.TargetDir);
             if (!Directory.Exists(directory)) return null;
-            var candidates = Directory.EnumerateFiles(directory, "*.exe", SearchOption.TopDirectoryOnly)
-                .Where(IsBundledUninstallerName)
-                .Where(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Take(4).ToArray();
-            if (candidates.Length != 1) return null;
-            var commandLine = new UninstallCommand(candidates[0], string.Empty).CommandLine;
+            // 若安装阶段未发现注册表卸载项、但已记录目录自带卸载器，优先校验并复用该路径。
+            if (string.IsNullOrWhiteSpace(receipt.RegistryKey)
+                && !string.IsNullOrWhiteSpace(receipt.UninstallString)
+                && _validator.TryValidate(receipt.UninstallString, out var recorded, out _)
+                && recorded is not null
+                && IsExecutableInsideDirectory(recorded.FileName, directory))
+                return recorded;
+            var executable = FindExecutableInDirectory(directory);
+            if (executable is null) return null;
+            var commandLine = new UninstallCommand(executable, string.Empty).CommandLine;
             return _validator.TryValidate(commandLine, out var command, out _) ? command : null;
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException
@@ -87,6 +90,46 @@ public sealed class BundledUninstallerService
         { return UninstallLaunchResult.Failure(UninstallErrorCodes.AccessDenied); }
         catch (UnauthorizedAccessException) { return UninstallLaunchResult.Failure(UninstallErrorCodes.AccessDenied); }
         catch (Exception) { return UninstallLaunchResult.Failure(UninstallErrorCodes.RemovalFailed); }
+    }
+
+    internal static string? FindExecutableInDirectory(string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory)) return null;
+        try
+        {
+            var full = Path.GetFullPath(directory);
+            if (!Directory.Exists(full)) return null;
+            var candidates = Directory.EnumerateFiles(full, "*.exe", SearchOption.TopDirectoryOnly)
+                .Where(IsBundledUninstallerName)
+                .Where(path => (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(4).ToArray();
+            return candidates.Length == 1 ? candidates[0] : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsExecutableInsideDirectory(string filePath, string targetDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !Path.IsPathFullyQualified(filePath)) return false;
+        try
+        {
+            var fullFile = Path.GetFullPath(filePath);
+            var fullDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory));
+            var dirPrefix = fullDir + Path.DirectorySeparatorChar;
+            return fullFile.StartsWith(dirPrefix, StringComparison.OrdinalIgnoreCase)
+                && File.Exists(fullFile)
+                && (File.GetAttributes(fullFile) & FileAttributes.ReparsePoint) == 0;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+            return false;
+        }
     }
 
     private static bool IsBundledUninstallerName(string path)

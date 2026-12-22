@@ -76,6 +76,8 @@ public sealed class AppInstallService : IAppInstallService
         bool committed = false, externalStarted = false, externalFinished = false;
         // 从安装包本身读到的权威事实：产品码用于卸载，安装根属性用于预填向导。
         string? productCode = null;
+        string? registeredUninstallKey = null;
+        string? recordedUninstallString = null;
         bool prefilledInstallRoot = false;
         var installerKind = InstallerKind.Unknown;
         var operationId = Guid.NewGuid().ToString("N");
@@ -276,13 +278,27 @@ public sealed class AppInstallService : IAppInstallService
                 if (result.ExitCode is not (0 or 3010)) return await FailAsync("install_installer_failed").ConfigureAwait(false);
                 restart = result.ExitCode == 3010;
                 Report(AppInstallPhase.Verifying);
-                var registeredDirectory = FindInstalledDirectory(app, installedBefore, ReadInstalledPrograms());
-                if (registeredDirectory is not null) target = Path.TrimEndingDirectorySeparator(SafePath(registeredDirectory));
+                var registered = FindInstalledRegistration(app, target, installedBefore, ReadInstalledPrograms());
+                if (registered is not null)
+                {
+                    var registeredDirectory = RegisteredUninstallService.NormalizeInstallLocation(registered.InstallLocation);
+                    if (string.IsNullOrWhiteSpace(registeredDirectory))
+                        throw new InstallException("install_target_not_honored");
+                    target = Path.TrimEndingDirectorySeparator(SafePath(registeredDirectory));
+                    registeredUninstallKey = registered.Key;
+                    recordedUninstallString = registered.CommandLine;
+                }
                 // Registrations are evidence of location, never permission to traverse unsafe
                 // paths or adopt downloaded cache files as an installed application.
                 SafePath(target);
                 EnsureCacheIsolation(target, cacheRoot);
                 if (!Directory.Exists(target)) return await FailAsync("install_target_not_honored").ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(recordedUninstallString))
+                {
+                    var bundled = BundledUninstallerService.FindExecutableInDirectory(target);
+                    if (bundled is not null)
+                        recordedUninstallString = new UninstallCommand(bundled, string.Empty).CommandLine;
+                }
                 relative = await SelectExecutableAsync(target, app, chooseExecutable, ct, request.PackagePolicy?.ExecutableRelativePath,
                     DeriveRelativeExecutable(existingReceipt)).ConfigureAwait(false);
             }
@@ -305,6 +321,8 @@ public sealed class AppInstallService : IAppInstallService
                 Installer = portable ? InstallerKind.Portable : extension == ".msi" ? InstallerKind.Msi : installerKind,
                 Version = new GitHubStore.Core.Abstractions.Version { Raw = request.Release.TagName, Scheme = VersionScheme.Opaque },
                 DisplayVersion = request.Release.TagName, TargetDir = target, ExePath = executable,
+                RegistryKey = registeredUninstallKey,
+                UninstallString = recordedUninstallString,
                 // 产品码来自我们本次下载并校验过的那个 MSI：它是卸载的唯一权威依据，
                 // 不是从别处“发现”或猜出来的卸载命令。第三方安装程序不会写入此字段。
                 ProductCode = productCode,
@@ -389,8 +407,8 @@ public sealed class AppInstallService : IAppInstallService
         return inno ? InstallerKind.Inno : nsis ? InstallerKind.Nsis : InstallerKind.Unknown;
     }
 
-    private static string? FindInstalledDirectory(CatalogApp app, IReadOnlyList<RegisteredUninstaller> before,
-        IReadOnlyList<RegisteredUninstaller> after)
+    private static RegisteredUninstaller? FindInstalledRegistration(CatalogApp app, string suggestedTarget,
+        IReadOnlyList<RegisteredUninstaller> before, IReadOnlyList<RegisteredUninstaller> after)
     {
         var displayName = RegisteredUninstallService.NormalizeName(app.DisplayName);
         var repo = RegisteredUninstallService.NormalizeName(app.Repo);
@@ -409,13 +427,20 @@ public sealed class AppInstallService : IAppInstallService
         var previous = before.ToHashSet();
         var changed = matches.Where(item => !previous.Contains(item)).ToArray();
         var candidates = changed.Length > 0 ? changed : matches;
+        if (candidates.Length == 0)
+        {
+            // 若应用名与仓库名不一致，兜底匹配本次安装新增且 InstallLocation 指向建议目录的唯一注册表项。
+            var dirMatchedNew = after.Where(item => !previous.Contains(item)
+                && RegisteredUninstallService.SameDirectory(item.InstallLocation, suggestedTarget)).ToArray();
+            if (dirMatchedNew.Length == 1) candidates = dirMatchedNew;
+        }
         if (candidates.Length > 1) throw new InstallException("install_target_not_honored");
         if (candidates.Length == 0) return null;
         var location = RegisteredUninstallService.NormalizeInstallLocation(candidates[0].InstallLocation);
         // A matching registration without a location must not silently adopt an
         // unrelated pre-existing suggested directory.
         if (string.IsNullOrWhiteSpace(location)) throw new InstallException("install_target_not_honored");
-        return location;
+        return candidates[0];
     }
 
     private Task LogInstallAsync(AppInstallRequest? request, string? target, bool isUpgrade,

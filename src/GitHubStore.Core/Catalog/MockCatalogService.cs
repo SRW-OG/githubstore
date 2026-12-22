@@ -32,7 +32,7 @@ public sealed class MockCatalogService : ICatalogService, ISearchService
             ArgumentOutOfRangeException.ThrowIfNegative(query.Offset);
             ArgumentOutOfRangeException.ThrowIfNegative(query.Limit);
             var matches = Sort(Visible(query.IncludeArchived)
-                .Where(e => InCategory(e.App, query.Category)), query.Sort).ToArray();
+                .Where(e => InCategory(e.App, query.Category)), query.Sort, query.SortAscending).ToArray();
             ct.ThrowIfCancellationRequested();
             var items = matches.Skip(query.Offset).Take(query.Limit).Select(e => e.App).ToArray();
             return new CatalogPage
@@ -177,13 +177,19 @@ public sealed class MockCatalogService : ICatalogService, ISearchService
             || (app.Description?.Contains(token, StringComparison.OrdinalIgnoreCase) ?? false)
             || app.Topics.Any(topic => topic.Contains(token, StringComparison.OrdinalIgnoreCase));
 
-    private static IOrderedEnumerable<Entry> Sort(IEnumerable<Entry> entries, SortKey sort)
+    private static IOrderedEnumerable<Entry> Sort(IEnumerable<Entry> entries, SortKey sort, bool ascending = false)
         => Stable(sort switch
         {
-            SortKey.Stars => entries.OrderByDescending(e => e.App.Stars).ThenByDescending(e => e.StarsGained30d),
-            SortKey.Trending => entries.OrderByDescending(TrendingScore).ThenByDescending(e => e.App.Stars),
-            SortKey.Updated => entries.OrderByDescending(e => e.App.PushedAt),
-            SortKey.Name => entries.OrderBy(e => e.App.DisplayName, StringComparer.OrdinalIgnoreCase),
+            SortKey.Stars => ascending
+                ? entries.OrderBy(e => e.App.Stars).ThenBy(e => e.StarsGained30d)
+                : entries.OrderByDescending(e => e.App.Stars).ThenByDescending(e => e.StarsGained30d),
+            SortKey.Trending => ascending
+                ? entries.OrderBy(TrendingScore).ThenBy(e => e.App.Stars)
+                : entries.OrderByDescending(TrendingScore).ThenByDescending(e => e.App.Stars),
+            SortKey.Updated => ascending ? entries.OrderBy(e => e.App.PushedAt) : entries.OrderByDescending(e => e.App.PushedAt),
+            SortKey.Name => ascending
+                ? entries.OrderBy(e => e.App.DisplayName, StringComparer.OrdinalIgnoreCase)
+                : entries.OrderByDescending(e => e.App.DisplayName, StringComparer.OrdinalIgnoreCase),
             _ => throw new ArgumentOutOfRangeException(nameof(sort)),
         });
 

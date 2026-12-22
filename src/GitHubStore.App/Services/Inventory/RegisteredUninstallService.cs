@@ -33,7 +33,14 @@ public sealed class RegisteredUninstallService
     {
         if (receipt.Origin != Origin.Store || receipt.State != InstallState.Done
             || StoreOwnedInstallation.OwnsExtractedFiles(receipt)) return null;
-        var matches = _read().Where(item => Matches(item, receipt, displayName)).ToArray();
+        var all = _read();
+        // 优先使用安装阶段精准记录的注册表键，避免应用名与仓库名不一致导致漏匹配。
+        if (!string.IsNullOrWhiteSpace(receipt.RegistryKey))
+        {
+            var keyMatches = all.Where(item => MatchesByKey(item, receipt)).ToArray();
+            if (keyMatches.Length == 1) return keyMatches[0];
+        }
+        var matches = all.Where(item => Matches(item, receipt, displayName)).ToArray();
         // Ambiguous registrations do not authorize choosing one by display name alone.
         return matches.Length == 1 ? matches[0] : null;
     }
@@ -55,7 +62,8 @@ public sealed class RegisteredUninstallService
         {
             // The command is read again from Windows after confirmation; UI-provided commands are never used.
             var current = _read().SingleOrDefault(item => item.Key == registration.Key);
-            if (current is null || current != registration || !Matches(current, receipt, entry.DisplayName))
+            if (current is null || current != registration
+                || (!MatchesByKey(current, receipt) && !Matches(current, receipt, entry.DisplayName)))
                 return UninstallLaunchResult.Failure(UninstallErrorCodes.InvalidUninstallCommand);
             var exit = await _run(command!, registration.PerMachine, ct).ConfigureAwait(false);
             if (exit is 1223 or 1602) return UninstallLaunchResult.Failure("uninstall_cancelled");
@@ -76,6 +84,20 @@ public sealed class RegisteredUninstallService
         { return UninstallLaunchResult.Failure(UninstallErrorCodes.AccessDenied); }
         catch (Exception)
         { return UninstallLaunchResult.Failure(UninstallErrorCodes.RemovalFailed); }
+    }
+
+    private bool MatchesByKey(RegisteredUninstaller item, InstallRecord receipt)
+    {
+        if (string.IsNullOrWhiteSpace(receipt.RegistryKey)
+            || !string.Equals(item.Key, receipt.RegistryKey, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!SameDirectory(item.InstallLocation, receipt.TargetDir)) return false;
+        if (receipt.Installer == InstallerKind.Msi)
+        {
+            if (!Guid.TryParseExact(item.ProductCode, "B", out var registered)) return false;
+            if (receipt.ProductCode is { Length: > 0 } code &&
+                (!Guid.TryParseExact(code, "B", out var recorded) || registered != recorded)) return false;
+        }
+        return _validator.TryValidate(item.CommandLine, out _, out _);
     }
 
     private bool Matches(RegisteredUninstaller item, InstallRecord receipt, string displayName)
@@ -124,7 +146,7 @@ public sealed class RegisteredUninstallService
         return trimmed.Length == 0 ? null : trimmed;
     }
 
-    private static bool SameDirectory(string? left, string? right)
+    internal static bool SameDirectory(string? left, string? right)
     {
         var normalizedLeft = NormalizeInstallLocation(left);
         var normalizedRight = NormalizeInstallLocation(right);

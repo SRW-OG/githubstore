@@ -22,6 +22,7 @@ public sealed record CatalogQuery
 {
     public CategoryId? Category { get; init; }
     public SortKey Sort { get; init; } = SortKey.Stars;
+    public bool SortAscending { get; init; }
     public int Offset { get; init; }
     public int Limit { get; init; } = 60;
     public bool IncludeArchived { get; init; }

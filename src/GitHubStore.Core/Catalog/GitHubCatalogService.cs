@@ -299,7 +299,7 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
         ArgumentOutOfRangeException.ThrowIfNegative(query.Limit);
         await InitializeAsync(ct).ConfigureAwait(false);
         var matches = Sort(SnapshotApps().Where(a => (query.IncludeArchived || !a.Archived)
-            && (query.Category is null || a.Categories.Contains(query.Category.Value))), query.Sort).ToArray();
+            && (query.Category is null || a.Categories.Contains(query.Category.Value))), query.Sort, query.SortAscending).ToArray();
         ct.ThrowIfCancellationRequested();
         var items = matches.Skip(query.Offset).Take(query.Limit).ToArray();
         return new CatalogPage { Items = Array.AsReadOnly(items), Total = matches.Length, HasMore = (long)query.Offset + items.Length < matches.Length };
@@ -782,13 +782,15 @@ public sealed partial class GitHubCatalogService : ICatalogService, ISearchServi
     private void NotifyUpdated() => CatalogUpdated?.Invoke(this, new CatalogUpdatedEventArgs { Count = Volatile.Read(ref _entries).Length, At = DateTimeOffset.UtcNow });
     private IEnumerable<App> SnapshotApps() => Volatile.Read(ref _entries).Select(e => e.App);
     private static string RepositoryKey(App app) => $"{app.Owner}/{app.Repo}".ToLowerInvariant();
-    private static IOrderedEnumerable<App> Sort(IEnumerable<App> apps, SortKey sort)
+    private static IOrderedEnumerable<App> Sort(IEnumerable<App> apps, SortKey sort, bool ascending = false)
         => (sort switch
         {
-            SortKey.Stars => apps.OrderByDescending(a => a.Stars),
-            SortKey.Updated => apps.OrderByDescending(a => a.PushedAt),
-            SortKey.Name => apps.OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase),
-            SortKey.Trending => apps.OrderByDescending(a => a.Stars), // No growth history; the UI labels this fallback.
+            SortKey.Stars => ascending ? apps.OrderBy(a => a.Stars) : apps.OrderByDescending(a => a.Stars),
+            SortKey.Updated => ascending ? apps.OrderBy(a => a.PushedAt) : apps.OrderByDescending(a => a.PushedAt),
+            SortKey.Name => ascending
+                ? apps.OrderBy(a => a.DisplayName, StringComparer.OrdinalIgnoreCase)
+                : apps.OrderByDescending(a => a.DisplayName, StringComparer.OrdinalIgnoreCase),
+            SortKey.Trending => ascending ? apps.OrderBy(a => a.Stars) : apps.OrderByDescending(a => a.Stars),
             _ => throw new ArgumentOutOfRangeException(nameof(sort)),
         }).ThenBy(a => a.Id.ToString(), StringComparer.Ordinal);
 

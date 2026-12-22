@@ -76,6 +76,9 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     };
     [ObservableProperty] private Category? _selectedCategory;
     [ObservableProperty] private SortKey _sort = SortKey.Stars;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SortDirectionLabel), nameof(SortDirectionGlyph))]
+    private bool _sortAscending;
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorking), nameof(CanGoToPreviousPage), nameof(CanGoToNextPage))]
@@ -101,6 +104,8 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     private AppDetail? _selectedDetail;
     [ObservableProperty] private string _title = string.Empty;
 
+    public string SortDirectionLabel => SortAscending ? Text["SortAscending"] : Text["SortDescending"];
+    public string SortDirectionGlyph => SortAscending ? "\uE74A" : "\uE74B";
     public bool IsWorking => IsBusy || IsRefreshing;
     /// <summary>排行榜与具体分类使用固定分页；目录首页仍保留原有“加载更多”。</summary>
     public bool IsPagedView => _ranking || SelectedCategory is not null;
@@ -286,6 +291,7 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
             {
                 // 排行榜服务目前返回前 60 名；在这份稳定快照上按 10 条分页。
                 var ranked = await _catalog.RankAsync(BoardKind.Stars, 60, token);
+                if (SortAscending) ranked = ranked.Reverse().ToArray();
                 total = ranked.Count;
                 items = ranked.Skip(PageOffsetFor(total)).Take(PageSize).ToArray();
                 hasMore = false;
@@ -296,6 +302,7 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
                 {
                     Category = SelectedCategory?.Id,
                     Sort = Sort,
+                    SortAscending = SortAscending,
                     Offset = offset,
                     Limit = limit
                 };
@@ -406,6 +413,21 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private Task ToggleSortDirectionAsync(CancellationToken ct)
+    {
+        SortAscending = !SortAscending;
+        return ReloadFromFirstPageAsync(ct);
+    }
+
+    [RelayCommand]
+    private async Task FirstPageAsync(CancellationToken ct)
+    {
+        if (!CanGoToPreviousPage) return;
+        CurrentPage = 1;
+        await LoadPageAsync(false, ct);
+    }
+
+    [RelayCommand]
     private async Task PreviousPageAsync(CancellationToken ct)
     {
         if (!CanGoToPreviousPage) return;
@@ -418,6 +440,14 @@ public sealed partial class CatalogViewModel : ObservableObject, IDisposable
     {
         if (!CanGoToNextPage) return;
         CurrentPage++;
+        await LoadPageAsync(false, ct);
+    }
+
+    [RelayCommand]
+    private async Task LastPageAsync(CancellationToken ct)
+    {
+        if (!CanGoToNextPage) return;
+        CurrentPage = TotalPages;
         await LoadPageAsync(false, ct);
     }
 
