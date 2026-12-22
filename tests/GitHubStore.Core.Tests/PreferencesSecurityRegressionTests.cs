@@ -370,62 +370,6 @@ public sealed class PreferencesSecurityRegressionTests
     }
 
     [Fact]
-    public async Task EngineConfiguration_RoundTripsAbsoluteExeAndHttpsInstanceRoot()
-    {
-        using var directory = new TempDirectory();
-        var path = directory.Combine("settings.json");
-        var executable = directory.Combine("aria2c.exe");
-        var service = new PreferencesService(path, new FakeProtector());
-        await service.SaveAsync(new AppPreferences { Aria2ExecutablePath = executable, XgetInstance = "https://xget.example.com" });
-        var restarted = new PreferencesService(path, new FakeProtector());
-        await restarted.LoadAsync();
-
-        Assert.Null(restarted.Error);
-        Assert.Equal(executable, restarted.Current.Aria2ExecutablePath);
-        Assert.Equal("https://xget.example.com/", restarted.Current.XgetInstance);
-        Assert.False(File.Exists(executable));
-    }
-
-    [Theory]
-    [InlineData("aria2c.exe")]
-    [InlineData("relative/aria2c.exe")]
-    [InlineData("\taria2c.exe")]
-    public async Task InvalidExecutablePath_IsRejected(string executable)
-    {
-        using var directory = new TempDirectory();
-        var service = new PreferencesService(directory.Combine("settings.json"), new FakeProtector());
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(new AppPreferences { Aria2ExecutablePath = executable }));
-    }
-
-    [Fact]
-    public async Task AbsoluteNonExePath_IsRejected()
-    {
-        using var directory = new TempDirectory();
-        var service = new PreferencesService(directory.Combine("settings.json"), new FakeProtector());
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(new AppPreferences { Aria2ExecutablePath = directory.Combine("aria2c.cmd") }));
-    }
-
-    [Theory]
-    [InlineData("http://xget.example.com")]
-    [InlineData("https://account@xget.example.com/")]
-    [InlineData("https://@xget.example.com/")]
-    [InlineData("https://xget.example.com/path/")]
-    [InlineData("https://xget.example.com/?query=value")]
-    [InlineData("https://xget.example.com/#fragment")]
-    [InlineData("https://xget.example.com/?")]
-    [InlineData("https://xget.example.com/#")]
-    [InlineData("https://xget.example.com/\r\n")]
-    [InlineData("relative")]
-    public async Task InvalidXgetInstance_IsRejected(string instance)
-    {
-        using var directory = new TempDirectory();
-        var path = directory.Combine("settings.json");
-        var service = new PreferencesService(path, new FakeProtector());
-        await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(new AppPreferences { XgetInstance = instance }));
-        Assert.False(File.Exists(path));
-    }
-
-    [Fact]
     public async Task AiKey_ProtectedRoundTripAndClearingNeverWritesPlaintext()
     {
         using var directory = new TempDirectory();

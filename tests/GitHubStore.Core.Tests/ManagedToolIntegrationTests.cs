@@ -39,7 +39,7 @@ public sealed class ManagedToolIntegrationTests
         var legacy = directory.Combine("legacy-aria2.exe");
         await File.WriteAllTextAsync(legacy, "not an executable");
         var preferences = new PreferencesService(directory.Combine("settings.json"));
-        await preferences.SaveAsync(new AppPreferences { DownloadEngine = DownloadEngine.Aria2, Aria2ExecutablePath = legacy });
+        await preferences.SaveAsync(new AppPreferences { DownloadEngine = DownloadEngine.Aria2 });
         var tools = new FixtureTools(kind => new() { Kind = kind, ErrorCode = ToolErrorCodes.ExecutableChecksumMismatch });
         var httpCreated = false;
         var service = new ConfiguredDownloadService(preferences, _ =>
@@ -77,7 +77,7 @@ public sealed class ManagedToolIntegrationTests
     {
         using var directory = new TempDirectory();
         var preferences = new PreferencesService(directory.Combine("settings.json"));
-        await preferences.SaveAsync(new AppPreferences { UseAccelerator = true, XgetInstance = "https://legacy.invalid/" });
+        await preferences.SaveAsync(new AppPreferences { UseAccelerator = true });
         var tools = new FixtureTools(kind => new()
         {
             Kind = kind, IsAvailable = true, Endpoint = new Uri("https://integrated.invalid/"), Origin = "built-in",

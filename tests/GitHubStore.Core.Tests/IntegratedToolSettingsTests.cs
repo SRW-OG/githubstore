@@ -219,8 +219,6 @@ public sealed class IntegratedToolSettingsTests
         vm.ProxyPassword = "unfinished-password";
         vm.DownloadCacheDirectory = "relative-draft";
         vm.InstallRootDirectory = "relative-draft";
-        vm.Aria2ExecutablePath = string.Empty;
-        vm.XgetInstance = string.Empty;
 
         await vm.ApplyAppearanceAsync(ThemeMode.Dark, "en-US");
 
@@ -238,31 +236,19 @@ public sealed class IntegratedToolSettingsTests
         Assert.DoesNotContain("unfinished-password", json, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("invalid-hidden-draft")]
-    public async Task Save_IgnoresHiddenDraftsAndPreservesTheUsersProxy(string hiddenDraft)
+    [Fact]
+    public async Task Save_PreservesTheUsersProxy()
     {
         using var directory = new TempDirectory();
         var preferences = CreatePreferences(directory);
         await preferences.SaveAsync(LegacyPreferences(directory));
         using var vm = new SettingsViewModel(preferences, new LocalizationService("zh-CN"));
         await vm.InitializeAsync();
-        vm.Aria2ExecutablePath = hiddenDraft;
-        vm.XgetInstance = hiddenDraft;
-        // Another consumer may have refreshed hidden migration values after initialization.
-        await preferences.SaveAsync(preferences.Current with
-        {
-            Aria2ExecutablePath = directory.Combine("updated-legacy-aria2.exe"),
-            XgetInstance = "https://updated-legacy.example/",
-        });
         var committed = preferences.Current;
 
         await vm.ApplyAsync(ThemeMode.Light, "en-US");
 
         Assert.Equal(committed with { Theme = ThemeMode.Light, Language = "en-US" }, preferences.Current);
-        Assert.Equal(committed.Aria2ExecutablePath, vm.Aria2ExecutablePath);
-        Assert.Equal(committed.XgetInstance, vm.XgetInstance);
         Assert.Equal(committed.ProxyHost, vm.ProxyHost);
         Assert.Equal(committed.ProxyPassword, vm.ProxyPassword);
         Assert.Equal(string.Empty, vm.ErrorMessage);
@@ -303,8 +289,6 @@ public sealed class IntegratedToolSettingsTests
         var committed = preferences.Current;
         vm.ProxyPort = "not-a-port";
         vm.ProxyPassword = string.Empty;
-        vm.Aria2ExecutablePath = string.Empty;
-        vm.XgetInstance = string.Empty;
 
         await vm.ApplyAsync(ThemeMode.Dark, "en-US");
 
@@ -312,8 +296,6 @@ public sealed class IntegratedToolSettingsTests
         Assert.Equal(vm.Text["SettingsProxyInvalid"], vm.ErrorMessage);
         Assert.Equal("not-a-port", vm.ProxyPort);
         Assert.Equal(string.Empty, vm.ProxyPassword);
-        Assert.Equal(string.Empty, vm.Aria2ExecutablePath);
-        Assert.Equal(string.Empty, vm.XgetInstance);
     }
 
     [Fact]
@@ -383,8 +365,6 @@ public sealed class IntegratedToolSettingsTests
         DownloadCacheDirectory = directory.Combine("cache"),
         InstallRootDirectory = directory.Combine("apps"),
         DownloadEngine = DownloadEngine.Aria2,
-        Aria2ExecutablePath = directory.Combine("legacy-aria2.exe"),
-        XgetInstance = "https://legacy-xget.example/",
         ProxyKind = ProxyKind.Http,
         ProxyHost = "localhost",
         ProxyPort = 8080,

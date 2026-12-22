@@ -26,12 +26,6 @@ public sealed record AppPreferences
     /// <summary>首选下载引擎；aria2 由应用准备，组件失败如实报告，不暗中切换引擎。</summary>
     public DownloadEngine DownloadEngine { get; init; } = DownloadEngine.Http;
 
-    /// <summary>兼容旧设置保留的字段；运行服务忽略此路径，使用已验证的内置组件。</summary>
-    public string? Aria2ExecutablePath { get; init; }
-
-    /// <summary>兼容旧设置保留的字段；运行服务使用内置 Xget provider，界面不再要求填写。</summary>
-    public string? XgetInstance { get; init; }
-
     /// <summary>是否经 Xget 加速 GitHub 下载。</summary>
     public bool UseAccelerator { get; init; }
 
@@ -40,9 +34,6 @@ public sealed record AppPreferences
     /// 启动命令行工具时回落到系统自带的 Windows PowerShell。仅用于启动，不修改系统环境。
     /// </summary>
     public string? PowerShell7Path { get; init; }
-
-    /// <summary>是否允许 P2P 下载（需要 aria2）。</summary>
-    public bool EnableP2P { get; init; }
 
     /// <summary>网络代理类型；None 使用系统代理，与默认 HTTP handler 一致。</summary>
     public ProxyKind ProxyKind { get; init; } = ProxyKind.None;

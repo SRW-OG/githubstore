@@ -14,7 +14,20 @@
 
         <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Stretch">
             <StackPanel Padding="28,20,28,28" Spacing="16" MaxWidth="860" HorizontalAlignment="Center">
-                <TextBlock Text="{Binding Text[SettingsTitle]}" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,4" />
+                <Grid ColumnSpacing="12" Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Text[SettingsTitle]}" Style="{StaticResource PageTitleStyle}" VerticalAlignment="Center" />
+                    <Border Grid.Column="1" Padding="10,4" CornerRadius="12" VerticalAlignment="Center"
+                            Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                            Visibility="{Binding HasUnsavedChanges, Converter={StaticResource BooleanToVisibility}}"
+                            AutomationProperties.AutomationId="SettingsUnsavedBadge">
+                        <TextBlock Text="{Binding Text[SettingsUnsavedBadge]}" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                    </Border>
+                </Grid>
 
                 <!-- 外观与语言（切换即时保存） -->
                 <Border Style="{StaticResource SurfaceCardStyle}">
@@ -176,8 +189,20 @@
                         <PasswordBox x:Name="GitHubTokenBox" Header="{Binding Text[SettingsGitHubToken]}"
                                      IsEnabled="{Binding CanApply}" PasswordChanged="OnGitHubTokenChanged"
                                      AutomationProperties.Name="{Binding Text[SettingsGitHubToken]}" AutomationProperties.AutomationId="GitHubTokenInput" />
-                        <Button Content="{Binding Text[SettingsSaveGitHubToken]}" IsEnabled="{Binding CanApply}" Click="OnApplyGitHubTokenClick"
-                                Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SaveGitHubTokenButton" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="{Binding Text[SettingsSaveGitHubToken]}" IsEnabled="{Binding CanApply}" Click="OnApplyGitHubTokenClick"
+                                    Style="{StaticResource AccentButtonStyle}" AutomationProperties.AutomationId="SaveGitHubTokenButton" />
+                            <Button Content="{Binding Text[SettingsGitHubTest]}" Command="{Binding TestGitHubTokenCommand}"
+                                    AutomationProperties.AutomationId="TestGitHubTokenButton" />
+                        </StackPanel>
+                        <ProgressBar IsIndeterminate="True" Visibility="{Binding IsTestingGitHubToken, Converter={StaticResource BooleanToVisibility}}" />
+                        <TextBlock Text="{Binding GitHubTokenTestResult}" Style="{StaticResource MutedCaptionStyle}"
+                                   Visibility="{Binding GitHubTokenTestResult, Converter={StaticResource StringToVisibility}}"
+                                   AutomationProperties.AutomationId="GitHubTokenTestResultText" />
+                        <TextBlock Text="{Binding GitHubTokenTestError}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   Visibility="{Binding GitHubTokenTestError, Converter={StaticResource StringToVisibility}}"
+                                   AutomationProperties.AutomationId="GitHubTokenTestErrorText" />
                     </StackPanel>
                 </Border>
 
@@ -301,6 +326,31 @@
                                     AutomationProperties.AutomationId="InstallUpdateButton" />
                             <TextBlock Text="{Binding Text[SelfUpdateLaunchHint]}" Style="{StaticResource MutedCaptionStyle}" />
                         </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 配置备份与恢复 -->
+                <Border Style="{StaticResource SurfaceCardStyle}">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                <FontIcon Glyph="&#xE8C8;" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Text[SettingsConfigTransferTitle]}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Text[SettingsConfigTransferHint]}" Style="{StaticResource MutedCaptionStyle}" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="{Binding Text[SettingsConfigExport]}" IsEnabled="{Binding CanApply}" Click="OnExportConfigClick"
+                                    AutomationProperties.AutomationId="ExportConfigButton" />
+                            <Button Content="{Binding Text[SettingsConfigImport]}" IsEnabled="{Binding CanApply}" Click="OnImportConfigClick"
+                                    AutomationProperties.AutomationId="ImportConfigButton" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ConfigTransferStatus}" Style="{StaticResource MutedCaptionStyle}"
+                                   Visibility="{Binding ConfigTransferStatus, Converter={StaticResource StringToVisibility}}" />
+                        <TextBlock Text="{Binding ConfigTransferError}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                   Visibility="{Binding ConfigTransferError, Converter={StaticResource StringToVisibility}}" />
                     </StackPanel>
                 </Border>
 

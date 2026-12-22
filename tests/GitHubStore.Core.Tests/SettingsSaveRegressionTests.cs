@@ -30,7 +30,6 @@ public sealed class SettingsSaveRegressionTests
         vm.DownloadEngine = DownloadEngine.Http;
         vm.SelectedTheme = ThemeMode.Dark;
         vm.SelectedLanguage = "zh-CN";
-        vm.Aria2ExecutablePath = "hidden-draft";
 
         await vm.ApplyPathsAsync();
 
@@ -46,7 +45,6 @@ public sealed class SettingsSaveRegressionTests
         Assert.Equal(DownloadEngine.Http, vm.DownloadEngine);
         Assert.Equal(ThemeMode.Dark, vm.SelectedTheme);
         Assert.Equal("zh-CN", vm.SelectedLanguage);
-        Assert.Equal("hidden-draft", vm.Aria2ExecutablePath);
         Assert.True(vm.Text.IsEnglish);
         Assert.Empty(vm.ErrorMessage);
         var restarted = CreatePreferences(directory);
@@ -72,14 +70,12 @@ public sealed class SettingsSaveRegressionTests
         vm.InstallRootDirectory = installDraft;
         vm.DownloadEngine = DownloadEngine.Http;
         vm.UseAccelerator = true;
-        vm.EnableP2P = true;
         vm.ProxyHost = "  draft.example  ";
         vm.ProxyPort = " 9090 ";
         vm.ProxyUserName = "  draft-user  ";
         vm.ProxyPassword = "network-draft-secret";
         vm.SelectedTheme = ThemeMode.Dark;
         vm.SelectedLanguage = "zh-CN";
-        vm.XgetInstance = "hidden-draft";
 
         await vm.ApplyNetworkAsync();
 
@@ -87,7 +83,6 @@ public sealed class SettingsSaveRegressionTests
         {
             DownloadEngine = DownloadEngine.Http,
             UseAccelerator = true,
-            EnableP2P = true,
             ProxyHost = "draft.example",
             ProxyPort = 9090,
             ProxyUserName = "draft-user",
@@ -100,7 +95,6 @@ public sealed class SettingsSaveRegressionTests
         Assert.Equal(installDraft, vm.InstallRootDirectory);
         Assert.Equal(ThemeMode.Dark, vm.SelectedTheme);
         Assert.Equal("zh-CN", vm.SelectedLanguage);
-        Assert.Equal("hidden-draft", vm.XgetInstance);
         Assert.True(vm.Text.IsEnglish);
         Assert.Empty(vm.ErrorMessage);
         var restarted = CreatePreferences(directory);
@@ -411,8 +405,6 @@ public sealed class SettingsSaveRegressionTests
         DownloadCacheDirectory = directory.Combine("saved-cache"),
         InstallRootDirectory = directory.Combine("saved-apps"),
         DownloadEngine = DownloadEngine.Aria2,
-        Aria2ExecutablePath = directory.Combine("legacy-aria2.exe"),
-        XgetInstance = "https://legacy.example/",
         ProxyKind = ProxyKind.Http,
         ProxyHost = "localhost",
         ProxyPort = 8080,

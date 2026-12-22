@@ -378,6 +378,52 @@ public sealed partial class SettingsView : UserControl, IDisposable
         viewModel.ProxyPassword = ProxyPasswordBox.Password;
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML event handler catches failures.")]
+    private async void OnExportConfigClick(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel || !viewModel.CanApply) return;
+            var picker = new Windows.Storage.Pickers.FileSavePicker
+            {
+                SuggestedFileName = "githubstore-settings",
+            };
+            picker.FileTypeChoices.Add("JSON", new[] { ".json" });
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var file = await picker.PickSaveFileAsync();
+            if (file is null) return;
+            await viewModel.ExportConfigToFileAsync(file.Path);
+        }
+        catch (Exception ex)
+        {
+            ViewModel?.ReportFailure();
+            System.Diagnostics.Trace.WriteLine(ex);
+        }
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100", Justification = "WinUI XAML event handler catches failures.")]
+    private async void OnImportConfigClick(object sender, RoutedEventArgs args)
+    {
+        try
+        {
+            if (ViewModel is not { } viewModel || !viewModel.CanApply) return;
+            var picker = new Windows.Storage.Pickers.FileOpenPicker();
+            picker.FileTypeFilter.Add(".json");
+            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+            await viewModel.ImportConfigFromFileAsync(file.Path);
+            SyncSelectorsFromViewModel(viewModel);
+        }
+        catch (Exception ex)
+        {
+            ViewModel?.ReportFailure();
+            System.Diagnostics.Trace.WriteLine(ex);
+        }
+    }
+
     /// <summary>把 ViewModel 的当前值写回下拉框；期间抑制 SelectionChanged 回环。</summary>
     private void SyncSelectorsFromViewModel(SettingsViewModel viewModel)
     {

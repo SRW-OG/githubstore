@@ -456,9 +456,7 @@ public sealed class PreferencesService
             GitHubToken = NormalizeGitHubToken(preferences.GitHubToken),
             DownloadCacheDirectory = NormalizeOptionalPath(preferences.DownloadCacheDirectory, nameof(preferences.DownloadCacheDirectory)),
             InstallRootDirectory = NormalizeOptionalPath(preferences.InstallRootDirectory, nameof(preferences.InstallRootDirectory)),
-            Aria2ExecutablePath = NormalizeExecutablePath(preferences.Aria2ExecutablePath),
             PowerShell7Path = NormalizePowerShellPath(preferences.PowerShell7Path),
-            XgetInstance = NormalizeXgetInstance(preferences.XgetInstance),
             ProxyHost = proxyHost,
             ProxyPort = proxyPort,
             ProxyUserName = proxyKind == ProxyKind.None ? null : preferences.ProxyUserName?.Trim(),
@@ -552,17 +550,6 @@ public sealed class PreferencesService
         return withoutEndingSeparators;
     }
 
-    private static string? NormalizeExecutablePath(string? path)
-    {
-        var normalized = NormalizeOptionalPath(path, nameof(AppPreferences.Aria2ExecutablePath));
-        if (normalized is null) return null;
-        if (!Path.GetExtension(normalized).Equals(".exe", StringComparison.OrdinalIgnoreCase)
-            || Path.GetFileNameWithoutExtension(normalized).Length == 0
-            || Path.EndsInDirectorySeparator(path!.Trim()))
-            throw new ArgumentException("aria2 must be an absolute .exe file path.", nameof(AppPreferences.Aria2ExecutablePath));
-        return normalized;
-    }
-
     private static string? NormalizePowerShellPath(string? path)
     {
         var normalized = NormalizeOptionalPath(path, nameof(AppPreferences.PowerShell7Path));
@@ -574,19 +561,27 @@ public sealed class PreferencesService
         return normalized;
     }
 
-    private static string? NormalizeXgetInstance(string? instance)
+    /// <summary>导出当前常规配置为 JSON（自动排除 DPAPI 保护的密钥字段）。</summary>
+    public string ExportSafeJson()
     {
-        if (instance is null) return null;
-        RejectControlCharacters(instance, nameof(AppPreferences.XgetInstance));
-        if (string.IsNullOrWhiteSpace(instance)) return null;
-        var candidate = instance.Trim();
-        if (candidate.Contains('\\') || candidate.Contains('@') || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
-            || !uri.IsWellFormedOriginalString() || uri.Scheme != Uri.UriSchemeHttps
-            || string.IsNullOrEmpty(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo)
-            || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)
-            || candidate.Contains('?') || candidate.Contains('#') || uri.AbsolutePath != "/")
-            throw new ArgumentException("Xget instance must be an HTTPS root address without user information, query or fragment.", nameof(AppPreferences.XgetInstance));
-        return uri.GetLeftPart(UriPartial.Authority) + "/";
+        var snapshot = Current with { GitHubToken = null, AiApiKey = null, ProxyPassword = null };
+        return JsonSerializer.Serialize(snapshot, new JsonSerializerOptions(JsonOptions) { WriteIndented = true });
+    }
+
+    /// <summary>从 JSON 导入常规配置，保留本机已保存的密钥字段不被覆盖。</summary>
+    public async Task ImportSafeJsonAsync(string json, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            throw new ArgumentException("Configuration JSON is empty.", nameof(json));
+        var imported = JsonSerializer.Deserialize<AppPreferences>(json, JsonOptions)
+            ?? throw new InvalidDataException("Invalid configuration JSON.");
+        var merged = imported with
+        {
+            GitHubToken = Current.GitHubToken,
+            AiApiKey = Current.AiApiKey,
+            ProxyPassword = Current.ProxyPassword,
+        };
+        await SaveAsync(merged, ct).ConfigureAwait(false);
     }
 
     private static void RejectControlCharacters(string value, string parameterName)

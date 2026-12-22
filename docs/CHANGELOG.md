@@ -2,7 +2,28 @@
 
 [项目说明](../README.md) · [架构与功能现状](ARCHITECTURE.md) · [安装说明](INSTALLATION.md) · [开发与验证](../DEVELOPMENT.md)
 
-本文记录截至 2026-12-16 的功能变化。最新已打包版本为 **v0.1.41**，该版本在 v0.1.40 的基础上增强已安装页与启动器卸载（安装器自带卸载程序、启动器“卸载”右键菜单）；v0.1.40 在 v0.1.39 的 Mica 标题栏延伸基础上修复了手动添加仓库的下载包识别（`source` 前缀普通资产被误判为源码包）；v0.1.38 在 v0.1.37 的基础上回退了导航菜单栏的主题色覆盖，并将窗口标题栏底色与左侧菜单栏统一；v0.1.37 新增了 SQLite 统一存储与内置种子库、NSIS 安装器目录预填、精简设置菜单、移除远端 `catalog.json` 同步，以及将客户端手动添加的 19 个仓库并入软件库（143 条）；并保留 0.1.34–0.1.29 及更早版本的完整记录。0.1.21 仅生成过本地安装包，不单独补发；0.1.11–0.1.13 的本地阶段也保留为历史记录，其累计源码和程序已由 0.1.14 对外交付。
+本文记录截至 2026-12-22 的功能变化。
+
+## 2026-12-22 — 配置管理优化、翻页排序增强与卸载元数据记录
+
+- **配置管理优化**：
+  - 移除 `AppPreferences`、`PreferencesService`、`SettingsViewModel` 及测试中已失效的 `EnableP2P`、`Aria2ExecutablePath`、`XgetInstance` 字段与校验死代码（保持旧 JSON 配置文件向后兼容）。
+  - 设置页标题栏新增“有未保存的更改”徽章，实时反映目录、网络、GitHub 令牌、AI、PowerShell 等分区的未保存草稿状态。
+  - 新增“配置备份与恢复”卡片（`PreferencesService.ExportSafeJson` / `ImportSafeJsonAsync`），支持导出/导入 JSON 常规配置，自动排除并保留本机 DPAPI 加密的 `GitHubToken`、`AiApiKey`、`ProxyPassword`。
+  - GitHub 访问令牌卡片新增“测试连接”按钮，实测 `https://api.github.com/rate_limit`，展示认证状态（匿名 60/h 或已认证 5000/h）、剩余额度与本地重置时间。
+- **翻页与排序增强**：
+  - 排行榜与分类列表分页栏新增“首页”与“尾页”按钮（`FirstPageCommand` / `LastPageCommand`）。
+  - 排序栏新增“正向排序 / 逆向排序”方向切换按钮（`CatalogQuery.SortAscending`），支持星标、更新时间、名称与排行榜视图。
+- **安装阶段记录卸载元数据**：
+  - `AppInstallService` 在外部安装器完成后记录匹配到的 Windows `Uninstall` 注册表键（`InstallRecord.RegistryKey`）和 `UninstallString`；应用名与仓库名不一致时兜底匹配本次安装新增且 `InstallLocation` 指向目标目录的唯一注册表项；未写注册表时自动记录目录顶层自带卸载器路径。
+  - `RegisteredUninstallService` 卸载时优先按 `RegistryKey` 精准命中；`BundledUninstallerService` 优先复用已校验的目录自带卸载器路径。
+
+## 0.1.43–0.1.44 — 已安装页提速、软件库 168 条与 jvideo 目录预填（2026-12-21）
+
+- **已安装页体验与升级修复**：接入免配额版本探测 `GitHubVersionProbe` 与单应用刷新，已安装页先秒开本地列表再并发探测最新版本；新增实时更新进度条、便携应用“全部更新”批量更新、设置页“打开日志目录”按钮；补齐安装/升级/卸载操作日志（`logs\operations.jsonl`）。
+- **软件库扩充至 168 条**：合并 25 个手动添加仓库至 `CuratedCatalog.seed.json`（`143 → 168`），全部补齐中文说明。
+- **精简 AI 入口**：移除“软件库 → 安装失败 AI 诊断区”。
+- **自定义安装器目录预填**：为 `deepfry666/jvideo` 接入 `--dir=<target>` 目录预填，默认落入 `C:\githubapps\jvideo`。
 
 ## 0.1.41 — 已安装页与启动器卸载增强（2026-12-16）
 

@@ -1,4 +1,8 @@
+using System.ComponentModel;
 using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitHubStore.App.Services.Download;
@@ -161,12 +165,160 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     /// <summary>按当前设置显示“匿名（60 次/小时）”或“已认证（5000 次/小时）”。</summary>
     public string GitHubTokenStatus => string.IsNullOrEmpty(Preferences.Current.GitHubToken)
         ? Text["SettingsGitHubStatusAnonymous"] : Text["SettingsGitHubStatusAuthenticated"];
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(TestGitHubTokenCommand))]
+    private bool _isTestingGitHubToken;
+    [ObservableProperty] private string _gitHubTokenTestResult = string.Empty;
+    [ObservableProperty] private string _gitHubTokenTestError = string.Empty;
+
+    [ObservableProperty] private string _configTransferStatus = string.Empty;
+    [ObservableProperty] private string _configTransferError = string.Empty;
+
+    public bool HasUnsavedPaths => IsInitialized && (
+        !string.Equals(NullIfBlank(DownloadCacheDirectory), Preferences.Current.DownloadCacheDirectory, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(NullIfBlank(InstallRootDirectory), Preferences.Current.InstallRootDirectory, StringComparison.OrdinalIgnoreCase));
+
+    public bool HasUnsavedNetwork => IsInitialized && (
+        DownloadEngine != Preferences.Current.DownloadEngine
+        || UseAccelerator != Preferences.Current.UseAccelerator
+        || ProxyKind != Preferences.Current.ProxyKind
+        || !string.Equals(NullIfBlank(ProxyHost), Preferences.Current.ProxyHost, StringComparison.OrdinalIgnoreCase)
+        || !string.Equals(ProxyPort.Trim(), Preferences.Current.ProxyPort > 0 ? Preferences.Current.ProxyPort.ToString(CultureInfo.InvariantCulture) : string.Empty, StringComparison.Ordinal)
+        || !string.Equals(NullIfBlank(ProxyUserName), Preferences.Current.ProxyUserName, StringComparison.Ordinal)
+        || !string.Equals(string.IsNullOrEmpty(ProxyPassword) ? null : ProxyPassword, Preferences.Current.ProxyPassword, StringComparison.Ordinal));
+
+    public bool HasUnsavedGitHubToken => IsInitialized
+        && !string.Equals(NullIfBlank(GitHubToken), Preferences.Current.GitHubToken, StringComparison.Ordinal);
+
+    public bool HasUnsavedAi => IsInitialized && (
+        !string.Equals(AiEndpoint.Trim(), Preferences.Current.AiEndpoint, StringComparison.Ordinal)
+        || !string.Equals(AiModel.Trim(), Preferences.Current.AiModel, StringComparison.Ordinal)
+        || !string.Equals(string.IsNullOrEmpty(AiApiKey) ? null : AiApiKey, Preferences.Current.AiApiKey, StringComparison.Ordinal));
+
+    public bool HasUnsavedPowerShell => IsInitialized
+        && !string.Equals(NullIfBlank(PowerShell7Path), Preferences.Current.PowerShell7Path, StringComparison.OrdinalIgnoreCase);
+
+    public bool HasUnsavedChanges => HasUnsavedPaths || HasUnsavedNetwork || HasUnsavedGitHubToken || HasUnsavedAi || HasUnsavedPowerShell;
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(DownloadCacheDirectory) or nameof(InstallRootDirectory)
+            or nameof(DownloadEngine) or nameof(UseAccelerator) or nameof(ProxyKind) or nameof(ProxyHost) or nameof(ProxyPort) or nameof(ProxyUserName) or nameof(ProxyPassword)
+            or nameof(GitHubToken) or nameof(AiEndpoint) or nameof(AiModel) or nameof(AiApiKey) or nameof(PowerShell7Path) or nameof(IsInitialized))
+        {
+            NotifyUnsavedState();
+        }
+    }
+
+    private void NotifyUnsavedState()
+    {
+        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(HasUnsavedPaths)));
+        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(HasUnsavedNetwork)));
+        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(HasUnsavedGitHubToken)));
+        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(HasUnsavedAi)));
+        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(HasUnsavedPowerShell)));
+        base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(HasUnsavedChanges)));
+    }
+
+    public bool CanTestGitHubToken => !_disposed && IsInitialized && !IsTestingGitHubToken;
+
+    [RelayCommand(CanExecute = nameof(CanTestGitHubToken))]
+    private async Task TestGitHubTokenAsync(CancellationToken ct)
+    {
+        if (!CanTestGitHubToken) return;
+        IsTestingGitHubToken = true;
+        GitHubTokenTestResult = string.Empty;
+        GitHubTokenTestError = string.Empty;
+        try
+        {
+            var token = NullIfBlank(GitHubToken);
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/rate_limit");
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("GitHubStore", "1.0"));
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+            if (token is not null)
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.SendAsync(request, ct);
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                GitHubTokenTestError = Text["SettingsGitHubTestUnauthorized"];
+                return;
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                GitHubTokenTestError = Text.Format("SettingsGitHubTestFailed", $"HTTP {(int)response.StatusCode}");
+                return;
+            }
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            var core = doc.RootElement.GetProperty("resources").GetProperty("core");
+            var limit = core.GetProperty("limit").GetInt32();
+            var remaining = core.GetProperty("remaining").GetInt32();
+            var resetUnix = core.GetProperty("reset").GetInt64();
+            var resetLocal = DateTimeOffset.FromUnixTimeSeconds(resetUnix).ToLocalTime().ToString("HH:mm", CultureInfo.CurrentCulture);
+            var key = token is not null && limit > 60 ? "SettingsGitHubTestSuccessAuth" : "SettingsGitHubTestSuccessAnon";
+            GitHubTokenTestResult = Text.Format(key, remaining, limit, resetLocal);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!_disposed) GitHubTokenTestError = Text.Format("SettingsGitHubTestFailed", ex.Message);
+        }
+        finally
+        {
+            if (!_disposed) IsTestingGitHubToken = false;
+        }
+    }
+
+    public async Task ExportConfigToFileAsync(string filePath, CancellationToken ct = default)
+    {
+        if (_disposed || !CanApply || string.IsNullOrWhiteSpace(filePath)) return;
+        ConfigTransferStatus = string.Empty;
+        ConfigTransferError = string.Empty;
+        try
+        {
+            var json = Preferences.ExportSafeJson();
+            await File.WriteAllTextAsync(filePath, json, ct);
+            if (!_disposed) ConfigTransferStatus = Text["SettingsConfigExported"];
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!_disposed) ConfigTransferError = Text.Format("SettingsConfigTransferFailed", ex.Message);
+        }
+    }
+
+    public async Task ImportConfigFromFileAsync(string filePath, CancellationToken ct = default)
+    {
+        if (_disposed || !CanApply || string.IsNullOrWhiteSpace(filePath)) return;
+        ConfigTransferStatus = string.Empty;
+        ConfigTransferError = string.Empty;
+        IsBusy = true;
+        try
+        {
+            var json = await File.ReadAllTextAsync(filePath, ct);
+            await Preferences.ImportSafeJsonAsync(json, ct);
+            if (_disposed) return;
+            RestoreSelections();
+            NotifyUnsavedState();
+            ConfigTransferStatus = Text["SettingsConfigImported"];
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (!_disposed) ConfigTransferError = Text.Format("SettingsConfigTransferFailed", ex.Message);
+        }
+        finally
+        {
+            if (!_disposed) IsBusy = false;
+        }
+    }
 
     // ── 下载与网络 ──────────────────────────────────────────────
     /// <summary>首选下载引擎；内置组件不可用时报告错误，不自动切换引擎。</summary>
     [ObservableProperty] private DownloadEngine _downloadEngine = DownloadEngine.Http;
     [ObservableProperty] private bool _useAccelerator;
-    [ObservableProperty] private bool _enableP2P;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProxyEnabled))]
     [NotifyPropertyChangedFor(nameof(CanEditProxy))]
@@ -175,10 +327,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _proxyPort = string.Empty;
     [ObservableProperty] private string _proxyUserName = string.Empty;
     [ObservableProperty] private string _proxyPassword = string.Empty;
-    /// <summary>仅为旧设置与调用方兼容保留；设置页不编辑或提交此值。</summary>
-    [ObservableProperty] private string _aria2ExecutablePath = string.Empty;
-    /// <summary>仅为旧设置与调用方兼容保留；加速服务由应用管理。</summary>
-    [ObservableProperty] private string _xgetInstance = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanApply))]
     [NotifyPropertyChangedFor(nameof(CanEditProxy), nameof(CanClearCache))]
@@ -230,6 +378,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(CanCheckForUpdate));
             OnPropertyChanged(nameof(CanInstallSelfUpdate));
             CheckForUpdateCommand.NotifyCanExecuteChanged();
+            TestGitHubTokenCommand.NotifyCanExecuteChanged();
+            NotifyUnsavedState();
         }
         finally
         {
@@ -246,8 +396,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }, () =>
         {
             RestoreAppearance(); RestorePaths(); RestoreNetwork();
-            Aria2ExecutablePath = Preferences.Current.Aria2ExecutablePath ?? string.Empty;
-            XgetInstance = Preferences.Current.XgetInstance ?? string.Empty;
         }, validateNetwork: true, ct);
 
     public Task ApplyPathsAsync(CancellationToken ct = default) =>
@@ -392,7 +540,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         DownloadEngine = DownloadEngine,
         UseAccelerator = UseAccelerator,
-        EnableP2P = EnableP2P,
         ProxyKind = ProxyKind,
         ProxyHost = NullIfBlank(ProxyHost),
         ProxyPort = ParseProxyPort(),
@@ -414,8 +561,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RestoreAi();
         RestoreGitHubToken();
         RestorePowerShell();
-        Aria2ExecutablePath = Preferences.Current.Aria2ExecutablePath ?? string.Empty;
-        XgetInstance = Preferences.Current.XgetInstance ?? string.Empty;
+        NotifyUnsavedState();
     }
 
     private void RestorePowerShell()
@@ -461,7 +607,6 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         var current = Preferences.Current;
         DownloadEngine = current.DownloadEngine;
         UseAccelerator = current.UseAccelerator;
-        EnableP2P = current.EnableP2P;
         ProxyKind = current.ProxyKind;
         ProxyHost = current.ProxyHost ?? string.Empty;
         ProxyPort = current.ProxyPort > 0 ? current.ProxyPort.ToString(CultureInfo.InvariantCulture) : string.Empty;
